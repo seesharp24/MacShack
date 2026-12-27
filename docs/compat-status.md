@@ -14,7 +14,10 @@ Steam build, an RPPairing file and WireGuard Loopback. MacShack JIT supplied the
 On 2026-12-27, **Slay the Spire 2** reached Godot 4.5.1 and FMOD in Play build 5, then stopped in CoreCLR
 initialization before the title screen. The game bundles .NET in a separate arm64 runtime directory, so
 the single-file detector missed it. Play build 6 checks the prepared runtime and requests a 1 GB JIT pool
-even with an older install record. The launch decision passed on the Mac. Gameplay still needs an iPad test.
+even with an older install record. On iPad the pool worked. The public beta (v0.115.0) reported loading
+the main menu, then .NET aborted while releasing a temporary keychain item. Play 7 returns the macOS
+result for an item without a file keychain. The change passed a Mac check with the bundled .NET library.
+Gameplay still needs an iPad test.
 
 ## Games that play
 

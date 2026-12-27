@@ -49,6 +49,21 @@ survives Delete and is put back at launch when the game's `.args` is missing or 
 invalidates prepared games (the install record pins the host executable's hash), so prepare each game again after
 installing a new build (`--prepare "<Name>"` or **Prepare again**).
 
+### Temporary certificate ownership
+
+Compare the guest's answer with macOS for a certificate created in memory. To also exercise .NET, pass
+the path to a trusted local arm64 `libSystem.Security.Cryptography.Native.Apple.dylib` as the second
+argument to the test executable. The test leaves the keychain unchanged.
+
+```sh
+mkdir -p build/keychain-test
+openssl x509 -in /etc/ssl/cert.pem -outform DER -out build/keychain-test/public.der
+clang -fobjc-arc -DSecKeychainItemCopyKeychain=ShackCopyOwner -c shims/Security/ShackKeychain.m -o build/keychain-test/owner.o
+clang -Wall -Wextra -Werror -fobjc-arc host/probe/test_keychain_owner.m build/keychain-test/owner.o \
+  -framework Security -framework Foundation -o build/keychain-test/test
+build/keychain-test/test build/keychain-test/public.der
+```
+
 ### Signing
 
 | Check | Command |

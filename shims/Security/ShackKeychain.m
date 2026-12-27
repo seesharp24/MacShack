@@ -1,8 +1,17 @@
 // The legacy keychain and Authorization Services calls a macOS game makes for saved logins and admin rights. iOS has
 // neither API (a free developer account has no keychain access group to hand a guest anyway): the keychain is always
 // empty and authorization never succeeds, as for a sandboxed app on a Mac.
-#import <Foundation/Foundation.h>
+#include <MacTypes.h>
+#include <stdint.h>
+#include <stddef.h>
 enum { kShackErrSecItemNotFound = -25300, kShackErrSecUnimplemented = -4, kShackAuthInternal = -60008 };
+// The guest has no macOS file keychain. A temporary certificate, identity or key has
+// no owning keychain, the normal result .NET expects when releasing its handle.
+int32_t SecKeychainItemCopyKeychain(void *item, void **out) {
+    if (out) *out = NULL;
+    if (!item || !out) return -50;   // errSecParam
+    return -25294;   // errSecNoSuchKeychain
+}
 int32_t SecKeychainFindGenericPassword(void *keychain, UInt32 svcLen, const char *svc, UInt32 accLen, const char *acc,
                                        UInt32 *pwLen, void **pw, void **item) {
     if (pwLen) *pwLen = 0; if (pw) *pw = NULL; if (item) *item = NULL; return kShackErrSecItemNotFound;
@@ -28,7 +37,7 @@ int32_t AuthorizationFree(void *auth, UInt32 flags) { return 0; }
 #define KC_OUT2(name) int32_t name(void *first, void **out) { if (out) *out = NULL; return kShackErrSecUnimplemented; }
 KC_OUT1(SecKeychainCopyDefault) KC_OUT1(SecKeychainCopySearchList)
 KC_OUT2(SecKeychainCopyDomainDefault) KC_OUT2(SecKeychainCopyDomainSearchList) KC_OUT2(SecKeychainCopyAccess)
-KC_OUT2(SecKeychainItemCopyAccess) KC_OUT2(SecKeychainItemCopyKeychain) KC_OUT2(SecKeychainItemCreatePersistentReference)
+KC_OUT2(SecKeychainItemCopyAccess) KC_OUT2(SecKeychainItemCreatePersistentReference)
 KC_OUT2(SecKeychainItemCopyFromPersistentReference)
 int32_t SecKeychainFindInternetPassword(void) { return kShackErrSecItemNotFound; }
 KC_NONE(SecKeychainAddCallback) KC_NONE(SecKeychainAddInternetPassword) KC_NONE(SecKeychainAttributeInfoForItemID)
