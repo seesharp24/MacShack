@@ -14,6 +14,13 @@ SHACK_SAFETY_NET
 - (NSNotificationCenter *)notificationCenter { return NSNotificationCenter.defaultCenter; }   // ponytail: workspace notifications never fire on iOS
 - (NSArray *)runningApplications { return @[]; }
 - (id)frontmostApplication { return nil; }
+// AIR requests com.apple.dock while adjusting the menu bar. The macOS
+// application is unavailable on iPad. No launch or Apple event takes place.
+- (BOOL)launchAppWithBundleIdentifier:(NSString *)bundleID options:(NSUInteger)options
+       additionalEventParamDescriptor:(id)descriptor launchIdentifier:(NSNumber **)identifier {
+    if (identifier) *identifier = nil;
+    return NO;
+}
 - (BOOL)openURL:(NSURL *)url { ShackMainSync(^{ [UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil]; }); return YES; }
 - (BOOL)openFile:(NSString *)path { return NO; }
 - (BOOL)selectFile:(NSString *)path inFileViewerRootedAtPath:(NSString *)root { return NO; }

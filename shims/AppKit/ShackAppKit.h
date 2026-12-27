@@ -40,17 +40,7 @@ typedef NS_ENUM(NSUInteger, NSEventType) { NSEventTypeLeftMouseDown = 1, NSEvent
 typedef unsigned long long NSEventMask;   // bit (1 << NSEventType)
 typedef NS_OPTIONS(NSUInteger, NSEventModifierFlags) { NSEventModifierFlagCapsLock = 1 << 16, NSEventModifierFlagShift = 1 << 17, NSEventModifierFlagControl = 1 << 18, NSEventModifierFlagOption = 1 << 19, NSEventModifierFlagCommand = 1 << 20, NSEventModifierFlagFunction = 1 << 23 };
 
-// Unknown-selector safety net (ShackSafetyNet.m). Forwarding, not +resolveInstanceMethod:, so respondsToSelector:
-// and KVC probes stay truthful (a resolver answers YES to every probe). An unknown message is logged once per
-// class+selector and returns zero. ponytail: the return type is guessed as id, so a struct/float-returning
-// selector gets garbage; implement those for real when they show in the log. Skips `_`/`shack_` selectors.
-NSMethodSignature *ShackStubSignature(SEL sel);
-void ShackStubInvoke(id self, NSInvocation *inv);
-#define SHACK_SAFETY_NET \
-- (NSMethodSignature *)methodSignatureForSelector:(SEL)s { return [super methodSignatureForSelector:s] ?: ShackStubSignature(s); } \
-- (void)forwardInvocation:(NSInvocation *)i { ShackStubInvoke(self, i); } \
-+ (NSMethodSignature *)methodSignatureForSelector:(SEL)s { return [super methodSignatureForSelector:s] ?: ShackStubSignature(s); } \
-+ (void)forwardInvocation:(NSInvocation *)i { ShackStubInvoke(self, i); }
+#import "ShackSafetyNet.h"
 
 // Springs and struts (ShackLayout.m): one axis after the parent resized; a layer's sublayers after it resized.
 CGFloat ShackResized(CGFloat pos, CGFloat len, CGFloat oldParent, CGFloat newParent, NSUInteger minMargin, NSUInteger size, NSUInteger maxMargin, NSUInteger mask, CGFloat *outLen);
