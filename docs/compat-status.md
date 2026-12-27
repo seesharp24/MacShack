@@ -17,7 +17,8 @@ the single-file detector missed it. Play build 6 checks the prepared runtime and
 even with an older install record. On iPad the pool worked. The public beta (v0.115.0) reported loading
 the main menu, then .NET aborted while releasing a temporary keychain item. Play 7 returns the macOS
 result for an item without a file keychain. The change passed a Mac check with the bundled .NET library.
-Gameplay still needs an iPad test.
+Play 7 also supplies page size and zero guest-visible swap on denied memory-statistics reads after a
+separate error in the game’s system information task. Gameplay still needs an iPad test.
 
 ## Games that play
 

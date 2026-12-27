@@ -50,6 +50,7 @@ const CFStringRef kCFNetworkProxiesExceptionsList = CFSTR("ExceptionsList");
 // may still allocate, fixed at the first query. Engines size caches and pick asset sets from it (Hades II loads its 720p
 // packages below ~9000 MB instead of 3.5 GB of 1080p ones that ran it out of memory).
 #include <sys/sysctl.h>
+#include "ShackVMQuery.h"
 #include <mach/mach.h>
 #include <os/proc.h>
 #include <string.h>
@@ -79,6 +80,7 @@ int sysctlbyname(const char *nm, void *oldp, size_t *oldlenp, void *newp, size_t
     static int (*real)(const char *, void *, size_t *, void *, size_t);
     if (!real) real = dlsym(RTLD_NEXT, "sysctlbyname");
     int r = real(nm, oldp, oldlenp, newp, newlen);
+    if (r == -1) return ShackVMQueryFallback(nm, oldp, oldlenp, newp, newlen);
     if (r == 0 && nm && (!strcmp(nm, "hw.memsize") || !strcmp(nm, "hw.physmem"))) ClampMemsize(oldp, oldlenp);
     return r;
 }

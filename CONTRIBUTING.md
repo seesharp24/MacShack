@@ -123,6 +123,9 @@ Steam** in Settings, or launches with `--steam-setup`.
 
 ### Memory and Metal
 
+The [VM query check](host/probe/test_vm_query.c) covers denied reads of page size and swap statistics,
+size-only requests, short buffers, and preservation of unrelated failures. Run the command in its header.
+
 | Check | Command |
 |---|---|
 | Memory tier (userspace swap) | `clang -Ihost host/ShackSwap.c host/probe/test_swap.c -o /tmp/t && /tmp/t` |
