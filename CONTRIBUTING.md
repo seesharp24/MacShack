@@ -148,6 +148,7 @@ What the JIT design rests on (tested on iPhone 17 Pro Max, iOS 27):
 | Check | Command |
 |---|---|
 | Rebuild a runtime with the dual-mapped code manager | `prep/unity-mono/build.sh <commit>` (the revision comes from `strings libmonobdwgc-2.0.dylib \| grep explicit/`) |
+| DynamicMethod delegates, garbage collection and four workers with a local ARM64 Unity Mono game | `python3 -I host/probe/mono/run.py --app "/path/to/Game.app"` (runs the test methods with the game's Mono and base libraries, without starting the game) |
 | A game's stock runtime under `host/ShackTrapJIT.c` | [prep/unity-mono/trapjit/README.md](prep/unity-mono/trapjit/README.md) (expect `stress ok 40038350616`) |
 | A rebuilt runtime on the Mac | system Mono 6.12 class libraries with the rebuilt `mono-boehm`, below |
 
