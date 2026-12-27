@@ -2,6 +2,9 @@
 
 **Play the Mac and Windows games you own on an iPhone or iPad. No jailbreak.**
 
+For the iPad configuration tested with **shapez 2**, see the [native arm64 Steam build](docs/steam-arm64.md).
+This fork includes automatic Loopback Assist for JIT and a four-finger menu gesture in MacShack Play.
+
 <p align="center">
   <img src="docs/images/hero.jpg" width="820"
        alt="Cyberpunk 2077 running full screen on an iPhone 17 Pro Max, with MacShack's on-screen controller">

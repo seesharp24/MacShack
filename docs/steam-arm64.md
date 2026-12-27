@@ -1,0 +1,65 @@
+# Native arm64 Steam build
+
+This is the configuration used to launch the Mac version of **shapez 2** on iPad and load a save.
+It includes Steam, Local Games, the built-in JIT extension, the game's stock Mono runtime support and
+the on-device signing self-test. The project generator omits AArchX, Heroic and its Python and Node
+dependencies, metalgldrv, the optional Mono catalog and the other developer probes.
+Use the [full project](../README.md#building) for those components.
+
+## Generate a separate Xcode project
+
+Start at the root of a clone of this fork. Use Xcode 26.4 or later, XcodeGen, Python 3,
+Git and stable Rust. The first run downloads public dependencies. The commands below assume
+fresh output directories under the ignored `build/` directory.
+
+```sh
+git submodule update --init vendor/zsign
+rustup target add aarch64-apple-ios
+prep/loopback.sh
+git clone --depth 1 --branch 3.6.3000 https://github.com/krzyzanowskim/OpenSSL.git build/OpenSSL
+python3 -I prep/steam-arm64.py build/steam/MacShack \
+  build/OpenSSL/Frameworks/OpenSSL.xcframework/ios-arm64/OpenSSL.framework
+```
+
+The generator copies tracked source files and applies the two zsign patches to an isolated copy.
+It leaves your working tree and local signing overrides alone. After editing the sources,
+generate a new project in a fresh directory. Use the same directory throughout the build.
+
+## Compile and verify locally
+
+These commands use the example bundle IDs and require no device, provisioning profile or signing identity.
+The archive check signs temporary copies ad hoc, checks the binaries, libraries, entitlements and launch tips,
+then extracts the archives and checks them again.
+
+```sh
+for scheme in MacShack MacShackPlay; do
+  xcodebuild -project build/steam/MacShack/MacShack.xcodeproj -scheme "$scheme" \
+    -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+    -derivedDataPath build/steam/DerivedData -jobs 2 -disableAutomaticPackageResolution -skipPackageUpdates \
+    CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= \
+    ONLY_ACTIVE_ARCH=NO ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO \
+    SWIFT_COMPILATION_MODE=incremental SWIFT_ENABLE_BATCH_MODE=YES build || break
+done
+python3 -I prep/steam-archive.py build/steam MacShack MacShackPlay
+```
+
+The resulting IPAs and verification summaries stay in `build/steam/archives/`.
+Installing on a device requires development signing. For a direct Xcode build, follow the
+[signing instructions](../README.md#build-and-install) in the generated project directory.
+Use a consistent team and App Group for MacShack and Play.
+
+## Test the game
+
+Import the development certificate and RPPairing file in MacShack, connect WireGuard Loopback
+and start the Mac version from Steam Big Picture. MacShack JIT runs Loopback Assist automatically.
+Tap with four fingers in Play, then choose **Hide Controller**. The same gesture brings the menu back.
+
+The [Mac checks](../CONTRIBUTING.md#mac-side-checks) cover the session lifecycle and menu gesture.
+To test Mono separately on Apple silicon, pass your own local copy of the Mac app.
+
+```sh
+python3 -I host/probe/mono/run.py --app "/path/to/shapez 2.app"
+```
+
+This runs generated delegates on four worker threads and checks that a delegate survives garbage collection.
+It loads the game's Mono runtime and base libraries without starting Steam or the game.
