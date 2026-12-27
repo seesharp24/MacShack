@@ -354,7 +354,7 @@ index c356e617..c2e90964 100644
  #include <string.h>
  #include <errno.h>
 diff --git a/src/dyld.c b/src/dyld.c
-index 039958e3..f6e2dd41 100644
+index 039958e3..fbede872 100644
 --- a/src/dyld.c
 +++ b/src/dyld.c
 @@ -569,6 +569,7 @@
@@ -365,7 +365,23 @@ index 039958e3..f6e2dd41 100644
  #include <dlfcn.h>
  #include <fcntl.h>
  #include <unistd.h>
-@@ -957,8 +958,12 @@ static int map_segments(DynImage *img, int is_main)
+@@ -685,6 +686,7 @@ int ocerz_peek_dynamic(const char *path)
+ }
+ 
+ #define DYN_SEG_MAX 16
++#define MACSHACK_AGL "/System/Library/Frameworks/AGL.framework/Versions/A/AGL"
+ 
+ typedef struct DynImage {
+     const uint8_t *slice;
+@@ -716,6 +718,7 @@ typedef struct DynImage {
+     int links_cf;
+     int is_virtual;
+     int local;
++    int missing_agl;
+     uint32_t seq;
+     uint64_t map_base;
+     uint64_t map_size;
+@@ -957,8 +960,12 @@ static int map_segments(DynImage *img, int is_main)
         reserve the low addresses Windows programs expect, and that layout is
         what the shadow exists for.  OCERZ_NOPIE_LOW=1 keeps any other where it
         asked to be too. */
@@ -378,7 +394,7 @@ index 039958e3..f6e2dd41 100644
          img->scan_lo = vmlo;
          img->scan_hi = vmhi;
      }
-@@ -1140,7 +1145,7 @@ static SymIndex *symidx_build(const uint8_t *slice, uint64_t text_vmaddr)
+@@ -1140,7 +1147,7 @@ static SymIndex *symidx_build(const uint8_t *slice, uint64_t text_vmaddr)
              symoff = rd32(lc + 8); nsyms = rd32(lc + 12);
              stroff = rd32(lc + 16); strsize = rd32(lc + 20);
          } else if (cmd == LC_DYSYMTAB) {
@@ -387,7 +403,39 @@ index 039958e3..f6e2dd41 100644
              have_dysym = 1;
          }
          lc += rd32(lc + 4);
-@@ -5125,7 +5130,14 @@ static uint64_t native_dlsym_inner(uint64_t handle, const char *name, uint64_t c
+@@ -1651,6 +1658,13 @@ static uint64_t resolve_import(OcerzCache *cache, DynImage *img, const char *nam
+     if (libord > 0) {
+         tgt = dimg_ordinal_name(img, libord);
+         if (tgt) {
++            /* MacShack: only an unused AGL dependency is optional. Do not
++               let flat lookup or OCERZ_STUB_MISSING hide a required bind. */
++            if (img->missing_agl && !strcmp(tgt, MACSHACK_AGL)) {
++                if (!weak)
++                    native_miss_add(tgt, name, img->path);
++                return 0;
++            }
+             DynImage *dep = dimg_find_by_install_name(tgt);
+             if (!dep)
+                 dep = dimg_find_by_path(tgt);
+@@ -4036,7 +4050,16 @@ static void load_disk_deps(OcerzCache *cache, DynImage *loader, const RpathList
+                    dlopen only if something is imported from it: the binds
+                    count those as misses, Symbol not found, so one nothing
+                    uses is passed over the way dyld would load it unused. */
+-                int unused_host = !dep && g_ndl.host_only && !getenv("OCERZ_NO_HOST_ONLY_DEP");
++                /* MacShack: Adobe AIR links AGL but imports nothing from it.
++                   Unlike macOS, iOS has no AGL entry in its shared cache.
++                   Defer only this ordinary dependency to the bind check. */
++                int agl = !dep && g_ndl.active && cmd == LC_LOAD_DYLIB && !strcmp(name, MACSHACK_AGL);
++                int unused_host = !dep && (g_ndl.host_only || agl) && !getenv("OCERZ_NO_HOST_ONLY_DEP");
++                if (unused_host && agl) {
++                    loader->missing_agl = 1;
++                    if (getenv("OCERZ_DLPATH"))
++                        fprintf(stderr, "ocerz: DLPATH checking for AGL imports in %s\n", loader->path);
++                }
+                 if (unused_host)
+                     OCERZ_LOG("dynamic: %s has no API database; %s loads without it\n", name, loader->path);
+                 if (!dep && !unused_host && g_ndl.active && cmd != LC_LOAD_WEAK_DYLIB && !g_ndl.missing[0]) {
+@@ -5125,7 +5148,14 @@ static uint64_t native_dlsym_inner(uint64_t handle, const char *name, uint64_t c
             demand, as for an import no linked library exports. */
          if (!found && ocerz_mode == OCERZ_MODE_NATIVE && g_run_cache && g_main_dimg_valid) {
              pthread_mutex_lock(&g_load_lock);
@@ -403,7 +451,7 @@ index 039958e3..f6e2dd41 100644
              pthread_mutex_unlock(&g_load_lock);
          }
      } else if (handle == NDL_MAIN_ONLY) {
-@@ -6071,7 +6083,11 @@ static void wine_preload_skip_pinned(DynImage *img)
+@@ -6071,7 +6101,11 @@ static void wine_preload_skip_pinned(DynImage *img)
  
  int ocerz_dyld_run(struct OcerzVM *vm, const char *path, int argc, char **argv, char **envp)
  {
