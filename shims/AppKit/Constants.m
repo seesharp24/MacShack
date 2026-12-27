@@ -1,4 +1,8 @@
+#ifdef SHACK_CONSTANTS_TEST
+#import <Foundation/Foundation.h>
+#else
 #import "ShackAppKit.h"
+#endif
 
 NSString *const NSEventTrackingRunLoopMode = @"NSEventTrackingRunLoopMode";
 NSString *const NSModalPanelRunLoopMode = @"NSModalPanelRunLoopMode";
@@ -44,6 +48,17 @@ K(NSImageHintInterpolation)   // Cyberpunk 2077
 KV(NSDeviceResolution)   // GameMaker's runner (TetherGeist); see -[NSScreen deviceDescription]
 // ponytail: the pre-10.14 name for the string type, given the same value so NSPasteboard.m treats it as one (GameMaker).
 NSString *NSStringPboardType = @"NSPasteboardTypeString";
+// AIR puts the legacy drag types into an NSArray at startup. Missing imports
+// here can resolve to a function stub, whose bytes become an invalid object.
+// These are the original macOS strings. The pasteboard still handles text only.
+NSString *NSHTMLPboardType = @"Apple HTML pasteboard type";
+NSString *NSRTFPboardType = @"NeXT Rich Text Format v1.0 pasteboard type";
+NSString *NSTIFFPboardType = @"NeXT TIFF v4.0 pasteboard type";
+NSString *NSURLPboardType = @"Apple URL pasteboard type";
+// Other AppKit data imports in AIR. Only the names are provided.
+NSString *const NSPrintCopies = @"NSCopies";
+NSString *NSWorkspaceRecycleOperation = @"recycle";
+KV(NSMenuDidSendActionNotification) KV(NSWorkspaceDidMountNotification) KV(NSWorkspaceDidUnmountNotification)
 #undef K
 #undef KV
 
