@@ -23,8 +23,12 @@ static void *ocerzHostOpen(const char *installName) {
     return lib ? dlopen(lib.fileSystemRepresentation, RTLD_LAZY | RTLD_GLOBAL) : NULL;   // @rpath: this image's rpaths
 }
 
-static NSString *gHostBundlePath;   // MacShack.app, before ShackHooksInstall makes mainBundle the game
-__attribute__((constructor)) static void captureHostBundlePath(void) { gHostBundlePath = NSBundle.mainBundle.bundlePath; }
+static NSString *gRuntimeRoot;   // MacShack.app, before ShackHooksInstall makes mainBundle the game
+__attribute__((constructor)) static void captureHostBundlePath(void) { gRuntimeRoot = [NSBundle.mainBundle.bundlePath stringByAppendingPathComponent:@"AArchX"]; }
+
+#if SHACK_PLAY_INTEL
+void ShackTranslatedUseRuntime(NSString *verifiedRoot) { gRuntimeRoot = [verifiedRoot copy]; }
+#endif
 
 // Runs an Intel game's main on this thread under AArchX and returns its status. Needs SHACK_JIT_POOL
 // (ShackJITPoolSetup): AArchX's interpreter alone is >10x too slow for a game.
@@ -53,11 +57,11 @@ int ShackRunTranslated(NSString *exePath, NSArray<NSString *> *args) {
         setenv("OCERZ_ARENA_GB", [NSString stringWithFormat:@"%d", gb].UTF8String, 1);
         NSLog(@"[MacShack] AArchX arena: %d GB, %d GB more free beside it", gb, freeGB);
     }
-    setenv("OCERZ_APIDB", [gHostBundlePath stringByAppendingPathComponent:@"AArchX/apis"].fileSystemRepresentation, 1);
-    setenv("OCERZ_GUEST_ROOT", [gHostBundlePath stringByAppendingPathComponent:@"AArchX/guest"].fileSystemRepresentation, 1);
+    setenv("OCERZ_APIDB", [gRuntimeRoot stringByAppendingPathComponent:@"apis"].fileSystemRepresentation, 1);
+    setenv("OCERZ_GUEST_ROOT", [gRuntimeRoot stringByAppendingPathComponent:@"guest"].fileSystemRepresentation, 1);
     // i386 games (m32, picked by AArchX's main from the Mach-O): their API databases are OCERZ_APIDB + "32"; the guest
     // GNU C++ runtime lives beside the x86_64 one
-    setenv("OCERZ_GUEST32_ROOT", [gHostBundlePath stringByAppendingPathComponent:@"AArchX/guest32"].fileSystemRepresentation, 1);
+    setenv("OCERZ_GUEST32_ROOT", [gRuntimeRoot stringByAppendingPathComponent:@"guest32"].fileSystemRepresentation, 1);
     int (*ocerzMain)(int, char **) = (int (*)(int, char **))ocerzSymbol("ocerz_main");
     void (*setHostOpen)(void *(*)(const char *)) = (void (*)(void *(*)(const char *)))ocerzSymbol("ocerz_bridge_set_host_open");
     void (*setHostSymbol)(void *(*)(const char *)) = (void (*)(void *(*)(const char *)))ocerzSymbol("ocerz_bridge_set_host_symbol");
@@ -85,11 +89,11 @@ BOOL ShackStartTranslated(NSString *exePath, NSArray<NSString *> *args, NSError 
     // The build copies AArchX's API databases and guest C++ runtime only when vendor/AArchX/runtime was built (a fresh
     // checkout or worktree has none). Without them no import of the game can be bridged and AArchX stops at once with a
     // bare exit code, so say what is missing instead.
-    NSString *apis = [gHostBundlePath stringByAppendingPathComponent:@"AArchX/apis"];
+    NSString *apis = [gRuntimeRoot stringByAppendingPathComponent:@"apis"];
     if (![NSFileManager.defaultManager fileExistsAtPath:apis]) {
         if (error) *error = [NSError errorWithDomain:@"MacShack" code:1 userInfo:@{NSLocalizedDescriptionKey:
             [NSString stringWithFormat:@"this build of %@ has no AArchX databases (%@), so Intel games cannot run: build vendor/AArchX/runtime first (prep/aarchx/README.md)",
-             gHostBundlePath.lastPathComponent, apis.lastPathComponent]}];
+             gRuntimeRoot.stringByDeletingLastPathComponent.lastPathComponent, apis.lastPathComponent]}];
         return NO;
     }
     pthread_attr_t at; pthread_attr_init(&at); pthread_attr_setstacksize(&at, 64 << 20);

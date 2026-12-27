@@ -127,3 +127,14 @@ NSString *ShackUnpackTarGzFile(NSString *tarGz, NSString *entry, NSString *dir) 
     }
     return nil;
 }
+
+#if SHACK_PLAY_INTEL
+NSString *ShackUnpackIntelRuntime(NSString *tarGz, NSString *dir) {
+    NSString *prefix = @"vendor/AArchX/runtime/";
+    return Unpack(tarGz, dir, YES, ^NSString *(NSString *path) {
+        if (![path hasPrefix:prefix]) return nil;
+        NSString *rel = [path substringFromIndex:prefix.length];
+        return [rel hasPrefix:@"apis/macos/"] || [rel hasPrefix:@"guest/"] ? rel : nil;
+    });
+}
+#endif

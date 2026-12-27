@@ -11,6 +11,7 @@ root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('destination', type=Path, help='fresh project directory')
 parser.add_argument('openssl', type=Path, help='OpenSSL 3.6.3000 ios-arm64/OpenSSL.framework')
+parser.add_argument('--intel', action='store_true', help='Include AArchX and first-launch x86_64 runtime setup in Play')
 args = parser.parse_args()
 destination = args.destination.resolve()
 if destination.exists():
@@ -65,15 +66,40 @@ def remove(text, start, end, replacement=''):
     j = text.index(end, i + len(start))
     return text[:i] + replacement + text[j:]
 
+if args.intel:
+    # Pin the translator to the same submodule and patch as the full project.
+    source = root / 'vendor/AArchX'
+    if not (source / '.git').exists():
+        parser.error('Run git submodule update --init vendor/AArchX first.')
+    rev = subprocess.check_output(['git', 'rev-parse', 'HEAD:vendor/AArchX'], cwd=root, text=True).strip()
+    target = destination / 'vendor/AArchX'
+    target.mkdir()
+    archive = subprocess.check_output(['git', 'archive', rev, 'src', 'include', 'LICENSE'], cwd=source)
+    subprocess.run(['tar', '-xf', '-'], input=archive, cwd=target, check=True)
+    subprocess.run(['git', 'apply', '--include=src/*', '--include=include/*', root / 'prep/aarchx/macshack.patch'],
+                   cwd=target, check=True, env=dict(os.environ, GIT_CEILING_DIRECTORIES=str(destination)))
+
 # Upstream uses a package for OpenSSL. Use the same version's iOS-device framework offline.
 proj = destination / 'project.yml'
 s = proj.read_text()
 s = remove(s, 'packages:\n', '\nsettings:\n')
-s = remove(s, '  # Intel games:', '  ShackCarbon:')
+if not args.intel:
+    s = remove(s, '  # Intel games:', '  ShackCarbon:')
 s = remove(s, '      - path: prep/node/node-probe.js', '      - path: vendor/zsign/src')
 s = remove(s, '      - package: OpenSSL', '      - target: MacShackJIT',
            '      - framework: vendor/OpenSSL.framework\n        embed: true\n')
-s = re.sub(r'      - target: Ocerz[^\n]*\n        link: (?:true|false)\n        embed: false\n', '', s)
+# The native Steam launcher never needs to link the translator.
+play, host = s.split('  MacShack:\n', 1)
+def strip_ocerz(text):
+    return re.sub(r'      - target: Ocerz[^\n]*\n        link: (?:true|false)\n        embed: false\n', '', text)
+if args.intel:
+    play = play.replace('      - path: play\n', '      - path: play\n      - path: host/ShackSteamSetup.m\n')
+    play = play.replace('        OTHER_LDFLAGS: "-Wl,-U,_pthread_jit_write_protect_np"',
+                        '        GCC_PREPROCESSOR_DEFINITIONS: "$(inherited) SHACK_PLAY_INTEL=1"\n'
+                        '        OTHER_LDFLAGS: "-larchive -Wl,-U,_pthread_jit_write_protect_np"')
+else:
+    play = strip_ocerz(play)
+s = play + '  MacShack:\n' + strip_ocerz(host)
 # Keep the signing self-test used on first launch. The other probes require the
 # optional Metal compiler or build macOS programs that the Steam build doesn't use.
 s = remove(s, '    preBuildScripts:', '    postCompileScripts:')
@@ -87,12 +113,14 @@ s = remove(s, '      - name: Build probe fixtures', '    postCompileScripts:', '
         inputFiles: ["$(SRCROOT)/host/probe/signing_fixture.c"]
         outputFiles: ["$(TARGET_BUILD_DIR)/$(FRAMEWORKS_FOLDER_PATH)/signing-fixture.dylib"]
 ''')
-s = remove(s, '          cp -f "$BUILT_PRODUCTS_DIR/libOcerz.dylib"', '    settings:\n')
+s = remove(s, '          # metalgldrv (' if args.intel else '          cp -f "$BUILT_PRODUCTS_DIR/libOcerz.dylib"', '    settings:\n')
 s = remove(s, '          # metalgldrv ', '        inputFiles:\n')
 s = s.split('      - name: Install Python\n')[0]
 s = s.replace(' "$BUILT_PRODUCTS_DIR"/libOcerz.dylib', '')
 s = s.replace('codesign -f -s "$EXPANDED_CODE_SIGN_IDENTITY"', 'codesign -f -s "${EXPANDED_CODE_SIGN_IDENTITY:--}"')
-if any(word in s for word in ['Ocerz', 'Python.xcframework', 'metalgldrv', 'prepare_catalog.py']):
+if args.intel and not all(word in s for word in ('SHACK_PLAY_INTEL=1', 'ShackSteamSetup.m', '-larchive', 'target: Ocerz', 'libOcerz.dylib')):
+    raise SystemExit('Incomplete Intel support in Play.')
+if ('Ocerz' in s and not args.intel) or any(word in s for word in ['Python.xcframework', 'metalgldrv', 'prepare_catalog.py']):
     raise SystemExit('Review the project for new dependencies before generating the Steam build.')
 proj.write_text(s)
 

@@ -8,3 +8,7 @@ BOOL ShackStartTranslated(NSString *exePath, NSArray<NSString *> *args, NSError 
 // nothing else defines the name, NULL otherwise.
 BOOL ShackTranslatedSteamUse(void *shim);
 void *ShackTranslatedSteamSymbol(void *shim, const char *name);
+
+#if SHACK_PLAY_INTEL
+void ShackTranslatedUseRuntime(NSString *verifiedRoot);
+#endif

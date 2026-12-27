@@ -85,6 +85,12 @@ def audit(app, host, project):
         check_fixture(fw / FIXTURE)
         require(FIXTURE.encode() in (app / meta["CFBundleExecutable"]).read_bytes(),
                 "Missing host reference to signing self-test")
+    if not host and 'SHACK_PLAY_INTEL=1' in (project / 'project.yml').read_text():
+        expected.add('libOcerz.dylib')
+        require(b'Intel runtime: verified x86_64' in (app / 'MacShackPlay').read_bytes(), 'Missing Intel setup')
+        exports = execute('/usr/bin/nm', '-gjU', fw / 'libOcerz.dylib').splitlines()
+        for sym in (b'_ocerz_main', b'_ocerz_bridge_set_host_open', b'_ocerz_bridge_set_host_symbol'):
+            require(sym in exports, 'Translator missing ' + sym.decode())
     require(set(p.name for p in dylibs) == expected,"Check library list")
     frameworks = sorted(fw.glob("*.framework"))
     require({p.stem for p in frameworks} == ({"OpenSSL","StikJIT"} if host else set()),"Check framework list")

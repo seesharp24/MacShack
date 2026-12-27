@@ -12,3 +12,7 @@ NSString *_Nullable ShackSteamUnpackSkeleton(NSString *tarGz, NSString *contents
 // (HeroicKit.swift). Missing from the archive is a failure too.
 NSString *_Nullable ShackUnpackTarGzFile(NSString *tarGz, NSString *entry, NSString *dir);
 NS_ASSUME_NONNULL_END
+
+#if SHACK_PLAY_INTEL
+NSString *_Nullable ShackUnpackIntelRuntime(NSString *_Nonnull tarGz, NSString *_Nonnull dir);
+#endif

@@ -2,6 +2,7 @@
 #import "MacShackPlay-Swift.h"
 #import "PlayActions.h"
 #import "PlayInput.h"
+#import "PlayIntel.h"
 #import "PlayOptions.h"
 #import "PlaySetup.h"
 #import "PlaySteam.h"
@@ -991,8 +992,27 @@ static void runMacGame(NSDictionary<NSString *, NSString *> *query) {   // g_que
         int code = [n.userInfo[@"code"] intValue];
         dispatch_async(g_queue, ^{ note(@"the game ended (%d)", code); note(@"%@", ShackHomePrefsSync()); reportExit(code); backToMacShack(); });
     }];
-    loadShims();
     BOOL translate = [launch[@"translate"] boolValue];
+#if SHACK_PLAY_INTEL
+    if (translate) {
+        NSString *cache = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES).firstObject;
+        NSString *root = [cache stringByAppendingPathComponent:@"AArchX-x86_64-27"];
+        NSString *failure = PlayPrepareIntel(root, ^{
+            note(@"Intel runtime: downloading the verified x86_64 guest kit");
+            dispatch_async(dispatch_get_main_queue(), ^{ [PlayOverlay setMessage:@"Downloading Intel support (11 MB)…"]; });
+        });
+        if (failure) {
+            note(@"Intel runtime: %@", failure);
+            dispatch_async(dispatch_get_main_queue(), ^{ [PlayOverlay setMessage:failure]; });
+            if (met) reportExit(126);
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), g_queue, ^{ backToMacShack(); });
+            return;
+        }
+        ShackTranslatedUseRuntime(root);
+        note(@"Intel runtime: verified x86_64 APIs and guest libraries");
+    }
+#endif
+    loadShims();
     int defaultJITMB = ShackGameDefaultJITMB(launch);
     BOOL jit = defaultJITMB > 0;
     if (jit && !translate && ![launch[@"requiresJIT"] boolValue])
