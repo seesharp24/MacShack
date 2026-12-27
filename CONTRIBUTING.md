@@ -93,6 +93,7 @@ or iOS kills dyld on a cached invalid page.
 | Software drawing, bitmap orientation, nested contexts, AIR launch and first-frame notification | header of `host/probe/test_drawing.m` |
 | AppKit string constants and legacy drag types | header of `host/probe/test_appkit_constants.m` |
 | Unknown AppKit calls with ignored integer and object arguments | header of `host/probe/test_appkit_forwarding.m` |
+| Adobe AIR 16-bit stereo, silence flags, partial writes and render errors | header of `host/probe/test_air_audio.c` |
 | Quit sequence (`terminate:`, `applicationShouldTerminate:`) | `clang -fobjc-arc shims/AppKit/ShackTerminate.m host/probe/test_terminate.m -framework Foundation -o /tmp/t && /tmp/t` (expect `terminate ok`) |
 | MacShack's first screen (iOS simulator preview) | header of `host/probe/test_launcher.swift` |
 

@@ -7,6 +7,7 @@
 #import <dlfcn.h>
 #import <stdatomic.h>
 #import <os/lock.h>
+#import "ShackAIRAudio.h"
 
 static void *Lib(void) {
     static void *h; static dispatch_once_t once;
@@ -75,18 +76,53 @@ static AudioComponentDescription FixDesc(const AudioComponentDescription *d) {
 }
 
 // Counts the guest's render callbacks; the context is never freed, so a render racing a
-// callback swap or AUGraphStop still sees a valid one. ponytail: leaks 16 bytes per set.
-typedef struct { AURenderCallback proc; void *ref; } Tramp;
+// callback swap or AUGraphStop still sees a valid one.
+typedef struct { AURenderCallback proc; void *ref; atomic_bool airS16; } Tramp;
+static Tramp *NewTramp(const AURenderCallbackStruct *cb) {
+    Tramp *t = malloc(sizeof *t);
+    if (t) {
+        t->proc = cb->inputProc;
+        t->ref = cb->inputProcRefCon;
+        atomic_init(&t->airS16, false);
+    }
+    return t;
+}
+// AIR installs its callback before setting the stream format. Track the current
+// callback per unit, keeping setup, format queries and locking off the render thread.
+static NSMutableDictionary<NSValue *, NSValue *> *gAIRCallbacks;
+static void SetAIRCallback(AudioUnit u, Tramp *t) {
+    @synchronized(NSValue.class) {
+        NSValue *key = [NSValue valueWithPointer:u];
+        if (!t) { [gAIRCallbacks removeObjectForKey:key]; return; }
+        if (!gAIRCallbacks) gAIRCallbacks = [NSMutableDictionary dictionary];
+        gAIRCallbacks[key] = [NSValue valueWithPointer:t];
+    }
+}
+static void UpdateAIRFormat(AudioUnit u, const AudioStreamBasicDescription *format) {
+    @synchronized(NSValue.class) {
+        Tramp *t = [gAIRCallbacks[[NSValue valueWithPointer:u]] pointerValue];
+        if (t) atomic_store(&t->airS16, ShackAIRS16Stereo(format));
+    }
+}
 static atomic_ullong gRendered;
+static atomic_ullong gAIRCorrections;
 static OSStatus Counted(void *ref, AudioUnitRenderActionFlags *flags, const AudioTimeStamp *ts, UInt32 bus, UInt32 frames, AudioBufferList *io) {
     static _Atomic uint64_t lastLog;
     const Tramp *t = ref;
     unsigned long long n = atomic_fetch_add(&gRendered, 1) + 1;
-    OSStatus s = t->proc(t->ref, flags, ts, bus, frames, io);
-    // Loudest sample since the last report (float samples assumed): silence vs sound, including short effects.
-    static _Atomic float peakSince;
+    OSStatus s;
     float peak = 0;
-    if (io && io->mNumberBuffers) for (UInt32 i = 0; i < io->mBuffers[0].mDataByteSize / 4; i++) peak = fmaxf(peak, fabsf(((const float *)io->mBuffers[0].mData)[i]));
+    if (atomic_load_explicit(&t->airS16, memory_order_relaxed)) {
+        bool corrected;
+        s = ShackAIRRender(t->proc, t->ref, flags, ts, bus, frames, io, &peak, &corrected);
+        if (corrected) atomic_fetch_add_explicit(&gAIRCorrections, 1, memory_order_relaxed);
+    } else {
+        s = t->proc(t->ref, flags, ts, bus, frames, io);
+        if (io && io->mNumberBuffers && io->mBuffers[0].mData)
+            for (UInt32 i = 0; i < io->mBuffers[0].mDataByteSize / 4; i++)
+                peak = fmaxf(peak, fabsf(((const float *)io->mBuffers[0].mData)[i]));
+    }
+    static _Atomic float peakSince;
     if (peak > peakSince) peakSince = peak;   // ponytail: racy max, fine for a diagnostic
     // SHACK_AUDIO_DUMP=1: the first 500 rendered buffers, raw, to Documents/Logs/audio-dump.raw (what the game wrote).
     static FILE *dump; static int dumped = -1;
@@ -127,7 +163,8 @@ OSStatus AUGraphDisconnectNodeInput(AUGraph g, AUNode dst, UInt32 dstIn) {
 OSStatus AUGraphSetNodeInputCallback(AUGraph g, AUNode dst, UInt32 dstIn, const AURenderCallbackStruct *cb) {
     AURenderCallbackStruct w = {0};
     if (cb && cb->inputProc) {
-        Tramp *t = malloc(sizeof *t); *t = (Tramp){cb->inputProc, cb->inputProcRefCon};
+        Tramp *t = NewTramp(cb);
+        if (!t) return kAudio_MemFullError;
         w = (AURenderCallbackStruct){Counted, t}; cb = &w;
     }
     OSStatus s = REAL(AUGraphSetNodeInputCallback)(g, dst, dstIn, cb); LOG(AUGraphSetNodeInputCallback, @"(%p, %d:%u, %p) -> %@", g, (int)dst, (unsigned)dstIn, cb ? (void *)cb->inputProc : NULL, FCC(s)); return s;
@@ -150,7 +187,12 @@ AudioComponent AudioComponentFindNext(AudioComponent inComponent, const AudioCom
 OSStatus AudioComponentInstanceNew(AudioComponent c, AudioComponentInstance *out) {
     OSStatus s = REAL(AudioComponentInstanceNew)(c, out); if (!s && out) Track(&gDisposed, *out, NO); LOG(AudioComponentInstanceNew, @"(%p) -> %@ %p", c, FCC(s), out ? *out : NULL); return s;
 }
-OSStatus AudioComponentInstanceDispose(AudioComponentInstance i) { if (Disposed(i)) return kAudio_ParamError; OSStatus s = REAL(AudioComponentInstanceDispose)(i); if (!s) Track(&gDisposed, i, YES); LOG(AudioComponentInstanceDispose, @"(%p) -> %@", i, FCC(s)); return s; }
+OSStatus AudioComponentInstanceDispose(AudioComponentInstance i) {
+    if (Disposed(i)) return kAudio_ParamError;
+    OSStatus s = REAL(AudioComponentInstanceDispose)(i);
+    if (!s) { SetAIRCallback(i, NULL); Track(&gDisposed, i, YES); }
+    LOG(AudioComponentInstanceDispose, @"(%p) -> %@", i, FCC(s)); return s;
+}
 AudioComponent AudioComponentRegister(const AudioComponentDescription *d, CFStringRef name, UInt32 version, AudioComponentFactoryFunction factory) {
     AudioComponent c = REAL(AudioComponentRegister)(d, name, version, factory); LOG(AudioComponentRegister, @"(%@, %@) -> %p", Desc(d), name, c); return c;
 }
@@ -211,13 +253,27 @@ OSStatus AudioUnitSetProperty(AudioUnit u, AudioUnitPropertyID p, AudioUnitScope
     if (p == kAudioUnitProperty_StreamFormat && data && size == sizeof fixed && ((const AudioStreamBasicDescription *)data)->mSampleRate == 0) {
         fixed = *(const AudioStreamBasicDescription *)data; fixed.mSampleRate = SessionRate(); data = &fixed;
     }
-    AURenderCallbackStruct wrapped;   // counted like AUGraph callbacks (FMOD sets its mixer this way)
+    AURenderCallbackStruct wrapped = {0};   // counted like AUGraph callbacks (FMOD sets its mixer this way)
     if (p == kAudioUnitProperty_SetRenderCallback && data && size == sizeof wrapped && ((const AURenderCallbackStruct *)data)->inputProc) {
         const AURenderCallbackStruct *cb = data;
-        Tramp *t = malloc(sizeof *t); *t = (Tramp){cb->inputProc, cb->inputProcRefCon};
+        Tramp *t = NewTramp(cb);
+        if (!t) return kAudio_MemFullError;
         wrapped = (AURenderCallbackStruct){Counted, t}; data = &wrapped;
     }
     OSStatus s = REAL(AudioUnitSetProperty)(u, p, sc, el, data, size);
+    if (!s && sc == kAudioUnitScope_Input && el == 0 &&
+        (p == kAudioUnitProperty_SetRenderCallback || p == kAudioUnitProperty_StreamFormat) &&
+        NSClassFromString(@"AIR_PlayerContentApplication")) {
+        if (p == kAudioUnitProperty_SetRenderCallback) {
+            SetAIRCallback(u, wrapped.inputProcRefCon);
+            AudioStreamBasicDescription current = {0};
+            UInt32 bytes = sizeof current;
+            if (wrapped.inputProc && !REAL(AudioUnitGetProperty)(u, kAudioUnitProperty_StreamFormat, sc, el, &current, &bytes)
+                && bytes == sizeof current) UpdateAIRFormat(u, &current);
+        } else if (data && size == sizeof fixed) {
+            UpdateAIRFormat(u, data);
+        }
+    }
     LOG(AudioUnitSetProperty, @"(%p, %u, scope %u, el %u, %u bytes%@) -> %@", u, (unsigned)p, (unsigned)sc, (unsigned)el, (unsigned)size,
         p == kAudioUnitProperty_StreamFormat && data ? [@" " stringByAppendingString:ASBD(data)] : @"", FCC(s));
     return s;
@@ -273,6 +329,8 @@ void ShackAudioStopAll(void) {
     for (NSValue *v in queues) REAL(AudioQueueStop)((AudioQueueRef)v.pointerValue, true);
     for (NSValue *v in units) REAL(AudioOutputUnitStop)((AudioUnit)v.pointerValue);
     for (NSValue *v in graphs) REAL(AUGraphStop)((AUGraph)v.pointerValue);
+    if (NSClassFromString(@"AIR_PlayerContentApplication"))
+        NSLog(@"[ShackAudio] AIR silence flags cleared %llu", atomic_load(&gAIRCorrections));
     NSError *e = nil;
     BOOL off = [AVAudioSession.sharedInstance setActive:NO withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation error:&e];
     NSLog(@"[ShackAudio] game ended: stopped %lu queues, %lu units, %lu graphs; session off=%d %@",

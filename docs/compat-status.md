@@ -21,10 +21,19 @@ crash when releasing temporary keychain items and added fallbacks for denied pag
 
 ### Cube Escape Collection
 
-**Confirmed working on iPad on 2026-12-28** through Steam with MacShack build 3 and
-Play build 17. The game and its bundled Adobe AIR framework are both x86_64.
+**Gameplay and sound confirmed on iPad on 2026-12-28** through Steam with MacShack build 3
+and Play build 18. Sound played at launch, stopped when switched off in the game and
+resumed when switched back on.
+The game and its bundled Adobe AIR framework are both x86_64.
 Build Play with the [Intel option](steam-arm64.md#enable-intel-mac-games-in-play).
 The first Intel launch needs an Internet connection to download the support files.
+
+Play 17 ran smoothly but stayed silent. In a translated Mac run, AIR returned nonzero
+stereo samples with the audio unit's
+`kAudioUnitRenderAction_OutputIsSilence` flag set. Play 18 clears that flag for
+successful AIR renders containing nonzero samples in packed signed 16-bit stereo.
+In the Mac test, 2,852 buffers with sound passed through and 408 silent buffers
+kept the flag.
 
 <details>
 <summary>How the fork brought up Adobe AIR on iPad</summary>
