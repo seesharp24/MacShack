@@ -10,12 +10,47 @@ static void check(BOOL ok, const char *what) {
     if (!ok) { fprintf(stderr, "FAIL: %s\n", what); exit(1); }
 }
 
+static void checkJIT(NSString *dir) {
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSString *app = [dir stringByAppendingPathComponent:@"Plain.app"];
+    NSString *code = [dir stringByAppendingPathComponent:@"Prepared"];
+    NSMutableDictionary *launch = [@{@"app": app, @"code": code, @"requiresJIT": @NO} mutableCopy];
+    check(ShackGameDefaultJITMB(launch) == 0, "native game without JIT");
+    launch[@"requiresJIT"] = @YES;
+    check(ShackGameDefaultJITMB(launch) == 128, "Mono keeps its 128 MB pool");
+    [@{@"CFBundleExecutable": @"Game"} writeToFile:[app stringByAppendingPathComponent:@"Contents/Info.plist"] atomically:YES];
+    [@"pthread_jit_write_protect_np DOTNET_" writeToFile:[app stringByAppendingPathComponent:@"Contents/MacOS/Game"]
+                                             atomically:YES encoding:NSASCIIStringEncoding error:NULL];
+    check(ShackGameDefaultJITMB(launch) == 1024, "single-file CoreCLR");
+    [@"Godot" writeToFile:[app stringByAppendingPathComponent:@"Contents/MacOS/Game"]
+               atomically:YES encoding:NSASCIIStringEncoding error:NULL];
+
+    launch[@"requiresJIT"] = @NO;   // cached install from a host that only recognizes single-file CoreCLR
+    NSString *resources = [code stringByAppendingPathComponent:@"Contents/Resources"];
+    NSString *arm = [resources stringByAppendingPathComponent:@"data_sample_macos_arm64"];
+    NSString *intel = [resources stringByAppendingPathComponent:@"data_sample_macos_x86_64"];
+    NSData *fixture = [@"test" dataUsingEncoding:NSASCIIStringEncoding];
+    for (NSString *runtime in @[intel, arm]) {
+        [fm createDirectoryAtPath:runtime withIntermediateDirectories:YES attributes:nil error:NULL];
+        for (NSString *file in @[@"libhostfxr.dylib", @"libhostpolicy.dylib", @"libcoreclr.dylib", @"libclrjit.dylib"]) {
+            check(ShackGameDefaultJITMB(launch) == 0, "ignore Intel or incomplete runtime");
+            [fixture writeToFile:[runtime stringByAppendingPathComponent:file] atomically:YES];
+        }
+    }
+    check(ShackGameDefaultJITMB(launch) == 1024, "prepared Godot CoreCLR overrides cached no-JIT flag");
+    launch[@"requiresJIT"] = @YES;
+    check(ShackGameDefaultJITMB(launch) == 1024, "prepared Godot with JIT already requested");
+    launch[@"translate"] = @YES;
+    check(ShackGameDefaultJITMB(launch) == 512, "translation keeps its own default");
+}
+
 int main(void) {
     @autoreleasepool {
         NSFileManager *fm = NSFileManager.defaultManager;
         NSString *dir = [NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
         [fm createDirectoryAtPath:[dir stringByAppendingPathComponent:@"Unity.app/Contents/Resources/Data"] withIntermediateDirectories:YES attributes:nil error:NULL];
         [fm createDirectoryAtPath:[dir stringByAppendingPathComponent:@"Plain.app/Contents/MacOS"] withIntermediateDirectories:YES attributes:nil error:NULL];
+        checkJIT(dir);
         BOOL watch = YES; int jit = 0, trace = 0;
         // The arguments line of the game's log: an Epic Mac game's exchange code masked (Heroic's launch through legendary).
         // The account's id and display name are masked too, a name with spaces whole (an argument with spaces is

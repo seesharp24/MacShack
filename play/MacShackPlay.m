@@ -992,12 +992,16 @@ static void runMacGame(NSDictionary<NSString *, NSString *> *query) {   // g_que
         dispatch_async(g_queue, ^{ note(@"the game ended (%d)", code); note(@"%@", ShackHomePrefsSync()); reportExit(code); backToMacShack(); });
     }];
     loadShims();
-    BOOL translate = [launch[@"translate"] boolValue], jit = translate || [launch[@"requiresJIT"] boolValue];
+    BOOL translate = [launch[@"translate"] boolValue];
+    int defaultJITMB = ShackGameDefaultJITMB(launch);
+    BOOL jit = defaultJITMB > 0;
+    if (jit && !translate && ![launch[@"requiresJIT"] boolValue])
+        note(@"Bundled Godot CoreCLR detected in prepared code, requesting JIT (%d MB default)", defaultJITMB);
     if (jit) dispatch_async(dispatch_get_main_queue(), ^{ [PlayOverlay setMessage:@"Getting JIT ready (a few seconds)…"]; });
     if (jit && met) askJIT();   // MacShack's JIT extension connects while the game is prepared below
     __block NSDictionary *ready;
     __block NSError *error;
-    dispatch_sync(dispatch_get_main_queue(), ^{ ready = ShackGamePrepareProcess(launch, &error); });
+    dispatch_sync(dispatch_get_main_queue(), ^{ ready = ShackGamePrepareProcess(launch, defaultJITMB, &error); });
     if (!ready) {
         note(@"not started: %@", error.localizedDescription);
         reportExit(126);
@@ -1006,7 +1010,7 @@ static void runMacGame(NSDictionary<NSString *, NSString *> *query) {   // g_que
     }
     if (g_steamForGame) note(@"%@", translate ? PlaySteamForTranslatedGame(g_steamIPC, [launch[@"steamPid"] intValue])
                                               : PlaySteamForGame(g_group, g_steamIPC, launch[@"code"], [launch[@"steamPid"] intValue]));
-    // A Unity Mono game runs its compiled code from a pool the debugger prepares (ShackJIT.m, ShackTrapJIT.c), as in
+    // Mono and CoreCLR run compiled code from a pool the debugger prepares (ShackJIT.m, ShackTrapJIT.c), as in
     // MacShack; the debugger stops this process meanwhile, not MacShack (Big Picture's sound plays on).
     if (jit) {
         int mb = [ready[@"jitMB"] intValue];

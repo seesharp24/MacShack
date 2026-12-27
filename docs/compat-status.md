@@ -11,6 +11,11 @@ notes.
 On 2026-12-27, **shapez 2** launched from Steam Big Picture and loaded an existing save with the native arm64
 Steam build, an RPPairing file and WireGuard Loopback. MacShack JIT supplied the loopback endpoint during startup.
 
+On 2026-12-27, **Slay the Spire 2** reached Godot 4.5.1 and FMOD in Play build 5, then stopped in CoreCLR
+initialization before the title screen. The game bundles .NET in a separate arm64 runtime directory, so
+the single-file detector missed it. Play build 6 checks the prepared runtime and requests a 1 GB JIT pool
+even with an older install record. The launch decision passed on the Mac. Gameplay still needs an iPad test.
+
 ## Games that play
 
 **Apple silicon (native)**

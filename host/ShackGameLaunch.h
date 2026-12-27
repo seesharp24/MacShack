@@ -7,10 +7,12 @@ NS_ASSUME_NONNULL_BEGIN
 //   .args (made with defaults when missing); translate: an Intel game (AArchX); fpsCap, renderScale, swapMB: numbers;
 //   displaySize: "WxH" (optional); metalHUD: Metal's performance HUD (optional); home: HOME (optional, else this app's
 //   container).
+// Resolve the JIT request before Play starts preparing the process. Zero means no JIT request.
+int ShackGameDefaultJITMB(NSDictionary *launch);
 // Everything before the game's main: HOME, working folder, log, arguments, environment, hooks, frame cap, render
 // scale, memory tier, forced resolution, engine conventions, pads. Main thread. Returns exePath, codePath, args, jitMB
 // and watch, or nil with *error.
-NSDictionary *_Nullable ShackGamePrepareProcess(NSDictionary *launch, NSError **error);
+NSDictionary *_Nullable ShackGamePrepareProcess(NSDictionary *launch, int defaultJITMB, NSError **error);
 // Loads codePath on a new 64 MB thread named guest-main and runs its main there with argv0 and args (static
 // initializers see the thread their main runs on). Returns once the image is loaded; with done, waits for main to
 // return and puts its status in *rcOut. A main that returns without done ends the game (ShackGuestEnded).

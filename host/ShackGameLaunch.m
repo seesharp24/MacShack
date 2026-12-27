@@ -155,6 +155,37 @@ int ShackTranslatedJITMB(NSString *appPath) {
     return [NSFileManager.defaultManager fileExistsAtPath:[appPath stringByAppendingPathComponent:@"Contents/Resources/monoconfig"]] ? 1024 : 512;
 }
 
+// A Godot .NET export loads CoreCLR from a separate runtime directory. The single-file
+// check in older installers misses it. Inspect only prepared code, including cached games.
+static BOOL hasGodotCoreCLR(NSString *code) {
+    if (!code.length) return NO;
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSString *resources = [code stringByAppendingPathComponent:@"Contents/Resources"];
+    for (NSString *name in [fm contentsOfDirectoryAtPath:resources error:NULL]) {
+        if (![name hasPrefix:@"data_"] || ![name hasSuffix:@"_macos_arm64"]) continue;
+        NSString *dir = [resources stringByAppendingPathComponent:name];
+        BOOL complete = YES;
+        for (NSString *lib in @[@"libhostfxr.dylib", @"libhostpolicy.dylib", @"libcoreclr.dylib", @"libclrjit.dylib"]) {
+            NSDictionary *attrs = [fm attributesOfItemAtPath:[dir stringByAppendingPathComponent:lib] error:NULL];
+            if (![attrs.fileType isEqual:NSFileTypeRegular] || !attrs.fileSize) { complete = NO; break; }
+        }
+        if (complete) return YES;
+    }
+    return NO;
+}
+
+int ShackGameDefaultJITMB(NSDictionary *launch) {
+    NSString *app = launch[@"app"];
+    if ([launch[@"translate"] boolValue]) return ShackTranslatedJITMB(app);
+    if (hasGodotCoreCLR(launch[@"code"])) return 1024;
+    if (![launch[@"requiresJIT"] boolValue]) return 0;
+    NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:[app stringByAppendingPathComponent:@"Contents/Info.plist"]];
+    NSString *exe = info[@"CFBundleExecutable"];
+    if ([exe isKindOfClass:NSString.class] && exe.length &&
+        ShackIsDotNetApp([app stringByAppendingFormat:@"/Contents/MacOS/%@", exe])) return 1024;
+    return 128;   // Unity Mono
+}
+
 void ShackRedirectOutput(NSString *logPath) {
     // The previous run's log survives one relaunch (a crash is usually reported after the game was started again).
     rename(logPath.fileSystemRepresentation, [logPath.stringByDeletingPathExtension stringByAppendingString:@".prev.log"].fileSystemRepresentation);
@@ -260,7 +291,7 @@ NSString *ShackLaunchArgsForLog(NSArray<NSString *> *args) {
     return [shown componentsJoinedByString:@" "];
 }
 
-NSDictionary *ShackGamePrepareProcess(NSDictionary *launch, NSError **error) {
+NSDictionary *ShackGamePrepareProcess(NSDictionary *launch, int defaultJITMB, NSError **error) {
     // The guest sees its bundle at a standardized path, as on a Mac, where the two agree: directory listings give
     // /private/var/..., which -stringByStandardizingPath turns into /var/... GameMaker's file sandbox compares the two
     // and rejects its own game.ios otherwise ("not in bundle", then a null ini). Host checks use realpath (gGuestRoot).
@@ -289,7 +320,7 @@ NSDictionary *ShackGamePrepareProcess(NSDictionary *launch, NSError **error) {
     // Before ShackHooksInstall: it creates the Metal device, and a GPU trace needs MTL_CAPTURE_ENABLED set before that.
     BOOL watchArg = NO; int jitMB = 0, traceSec = 0;
     NSArray *args = ShackLaunchArgs(launch, &watchArg, &jitMB, &traceSec);
-    if (!jitMB) jitMB = translate ? ShackTranslatedJITMB(appPath) : ShackIsDotNetApp(exePath) ? 1024 : 128;
+    if (!jitMB) jitMB = defaultJITMB;
     NSLog(@"[MacShack] args %@", ShackLaunchArgsForLog(args));
     if (traceSec) {
         setenv("MTL_CAPTURE_ENABLED", "1", 1);
