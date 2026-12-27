@@ -151,6 +151,7 @@ struct PlayOverlayView: View {
         model.name = name
         model.splashApp = URL(fileURLWithPath: app)
         Self.model = model
+        let gameWindow = scene.windows.first ?? scene.keyWindow
         let w = PlayPassthroughWindow(windowScene: scene)
         w.model = model
         w.windowLevel = .normal + 1
@@ -161,6 +162,7 @@ struct PlayOverlayView: View {
         w.pad.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         w.addSubview(w.pad)
         w.trackPad()
+        PlayMenuGesture.install(model: model, game: gameWindow, overlay: w)
         window = w
         model.updatePads()
         for name in [Notification.Name.GCControllerDidConnect, .GCControllerDidDisconnect] {

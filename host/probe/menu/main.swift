@@ -1,0 +1,64 @@
+import Foundation
+
+typealias Tap = MenuTap<Int>
+func points(_ ids: [Int], shift: CGFloat = 0) -> [Int: CGPoint] {
+    Dictionary(uniqueKeysWithValues: ids.map { ($0, CGPoint(x: CGFloat($0)*87 + shift, y: CGFloat($0)*22)) })
+}
+let four = [1, 2, 3, 4]
+var success = 0
+// All splits between the upper controller and the lower game. Lift in
+// either order. UIKit may batch several fingers in the same callback.
+for bits in 0..<16 {
+    let first = four.filter { bits & (1 << ($0-1)) != 0 }
+    let second = four.filter { !first.contains($0) }
+    let groups = [first,second].filter { !$0.isEmpty }
+    for reverse in [false,true] {
+        var seq = Tap()
+        for (i, ids) in groups.enumerated() {
+            precondition(seq.begin(points(ids), at: 1 + Double(i)*0.04) == (i+1 == groups.count ? .capture : .waiting))
+        }
+        precondition(seq.captured)
+        precondition(seq.change(points(four,shift: 3), at: 1.1, lifting: false) == .waiting)
+        for (i, ids) in (reverse ? Array(groups.reversed()) : groups).enumerated() {
+            precondition(seq.change(points(ids), at: 1.18 + Double(i)*0.06, lifting: true) == (i+1 == groups.count ? .open : .waiting))
+        }
+        precondition(seq.empty)
+        success += 1
+    }
+}
+var seq = Tap()
+for i in four {
+    precondition(seq.begin(points([i]), at: Double(i)*0.02) == (i == 4 ? .capture : .waiting))
+}
+for i in four.reversed() {
+    precondition(seq.change(points([i]), at: 0.22 - Double(i)*0.02, lifting: true) == (i == 1 ? .open : .waiting))
+}
+success += 1
+var rejected = 0
+func reject(_ result: Tap.Result) { precondition(result == .reject); rejected += 1 }
+for count in 1...3 {
+    seq = Tap()
+    let fingers = points(Array(four.prefix(count)))
+    precondition(seq.begin(fingers, at: 0) == .waiting)
+    reject(seq.change(fingers, at: 0.08, lifting: true))
+}
+seq = Tap()
+reject(seq.begin(points([1,2,3,4,5]), at: 0))
+seq = Tap()
+_ = seq.begin(points([1]), at: 0)
+reject(seq.begin(points([2,3,4]), at: 0.16))
+seq = Tap()
+_ = seq.begin(points([1]), at: 0)
+reject(seq.change(points([1],shift: 10), at: 0.025, lifting: false))
+var held = Tap()
+precondition(held.begin(points(four), at: 0) == .capture)
+seq = held
+reject(seq.change(points([3],shift: 40), at: 0.18, lifting: false))
+seq = held
+reject(seq.change(points(four), at: 0.61, lifting: true))
+seq = held
+reject(seq.begin(points([5]), at: 0.01))
+seq = held
+_ = seq.change(points([3]), at: 0.11, lifting: true)
+reject(seq.begin(points([5]), at: 0.12))
+print("PASS: \(success) four-finger taps, \(rejected) rejected partial, slow, extra-finger and movement cases.")

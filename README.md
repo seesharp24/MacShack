@@ -12,6 +12,12 @@ Intel Mac games and Windows games are translated as they run. MacShack sets up V
 Big Picture, sign-in, downloads, cloud saves and controllers, the way they work on a Mac. For GOG, Epic and Amazon
 games it runs the open-source Heroic Games Launcher the same way.
 
+## Four-finger menu in MacShack Play
+
+Tap anywhere with four fingers during a game to open the menu. Choose **Hide Controller** to clear the screen.
+The tap works with controls hidden and across the game and controller windows. The launch screen illustrates the tap.
+The original edge hold still works, including in Steam Big Picture.
+
 ## Loopback Assist
 
 This fork adds support for the standard WireGuard Loopback profile to MacShack’s JIT extension.
@@ -41,8 +47,8 @@ data for interoperability and never reads your VPN settings. Henge and a standal
 - **Local Games:** any Mac game you copy in yourself. Place games in MacShack's `Staging` folder and prepare them on
   the device.
 - **Controllers:** any Bluetooth controller, or MacShack's on-screen Xbox-style pad.
-- **Per-game tuning:** frame-rate cap, render scale, resolution, memory swap and launch options. Hold the Dynamic Island
-  during a game (on iPad, the middle of the screen's side edge) for MacShack's menu. A Mac game started from Steam also
+- **Per-game tuning:** frame-rate cap, render scale, resolution, memory swap and launch options. Tap with four fingers
+  during a game in Play for MacShack's menu. A Mac game started from Steam also
   takes them in its Steam launch options, for that run: `SHACK_FPS=40 SHACK_SCALE=1.5 SHACK_RES=1280x720
   MTL_HUD_ENABLED=1` (frame cap, 0 = uncapped; render scale; resolution; the Metal HUD), without `%command%` (Steam on a
   Mac runs a launch option before `%command%` as the program).
@@ -200,8 +206,8 @@ MacShack walks you through three steps:
    device and opens Big Picture. Sign in with your Steam account.
 
 After that, MacShack opens to four buttons: **Steam Big Picture**, **Heroic Games Launcher**, **Local Games** and **Settings**.
-Hold the Dynamic Island during a game for MacShack's menu (frame rate, keyboard, quit); on iPad, hold the middle of the
-screen's side edge, where the island would be.
+Tap with four fingers during a game in Play for MacShack's menu. In Steam Big Picture, hold the Dynamic Island
+or the middle of the screen's side edge on iPad.
 
 ### Mac games
 
