@@ -23,6 +23,14 @@ static void *ocerzHostOpen(const char *installName) {
     return lib ? dlopen(lib.fileSystemRepresentation, RTLD_LAZY | RTLD_GLOBAL) : NULL;   // @rpath: this image's rpaths
 }
 
+// System V shared memory is process-local for translated games, including
+// those launched outside Steam. All other symbols keep their usual handlers.
+extern void *ShackGuestShmSymbol(const char *name);
+static void *translatedHostSymbol(const char *name) {
+    void *shm = ShackGuestShmSymbol(name);
+    return shm ?: ShackHookForGuestSymbol(name);
+}
+
 static NSString *gRuntimeRoot;   // MacShack.app, before ShackHooksInstall makes mainBundle the game
 __attribute__((constructor)) static void captureHostBundlePath(void) { gRuntimeRoot = [NSBundle.mainBundle.bundlePath stringByAppendingPathComponent:@"AArchX"]; }
 
@@ -67,7 +75,7 @@ int ShackRunTranslated(NSString *exePath, NSArray<NSString *> *args) {
     void (*setHostSymbol)(void *(*)(const char *)) = (void (*)(void *(*)(const char *)))ocerzSymbol("ocerz_bridge_set_host_symbol");
     if (!ocerzMain || !setHostOpen || !setHostSymbol) { NSLog(@"[MacShack] AArchX (libOcerz) did not load: %s", dlerror()); return 127; }
     setHostOpen(ocerzHostOpen);
-    setHostSymbol(ShackHookForGuestSymbol);   // game bundle identity, case-insensitive paths
+    setHostSymbol(translatedHostSymbol);
     int argc = 3 + (int)args.count;
     char **argv = calloc((size_t)argc + 1, sizeof *argv);   // lives for the process
     argv[0] = strdup("ocerz"); argv[1] = strdup("-native"); argv[2] = strdup(exePath.fileSystemRepresentation);
