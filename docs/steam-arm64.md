@@ -1,7 +1,7 @@
 # Native arm64 Steam build
 
-This is the configuration used to launch the Mac version of **shapez 2** on iPad and load a save.
-It includes Steam, Local Games, the built-in JIT extension, the game's stock Mono runtime support and
+This configuration runs the Mac versions of **shapez 2** and **Slay the Spire 2** on iPad.
+It includes Steam, Local Games, the built-in JIT extension, support for Unity Mono and Godot CoreCLR, and
 the on-device signing self-test. The project generator omits AArchX, Heroic and its Python and Node
 dependencies, metalgldrv, the optional Mono catalog and the other developer probes.
 Use the [full project](../README.md#building) for those components.
@@ -48,11 +48,14 @@ Installing on a device requires development signing. For a direct Xcode build, f
 [signing instructions](../README.md#build-and-install) in the generated project directory.
 Use a consistent team and App Group for MacShack and Play.
 
-## Test the game
+## Test a game
 
 Import the development certificate and RPPairing file in MacShack, connect WireGuard Loopback
 and start the Mac version from Steam Big Picture. MacShack JIT runs Loopback Assist automatically.
 Tap with four fingers in Play, then choose **Hide Controller**. The same gesture brings the menu back.
+
+For **Slay the Spire 2**, use Play build 7 or later. The [tested public beta](compat-status.md#fork-test-on-ipad)
+used save format 27. If you already play on another device, match its Steam branch before opening a cloud save.
 
 The [Mac checks](../CONTRIBUTING.md#mac-side-checks) cover the session lifecycle and menu gesture.
 To test Mono separately on Apple silicon, pass your own local copy of the Mac app.

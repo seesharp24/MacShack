@@ -11,14 +11,13 @@ notes.
 On 2026-12-27, **shapez 2** launched from Steam Big Picture and loaded an existing save with the native arm64
 Steam build, an RPPairing file and WireGuard Loopback. MacShack JIT supplied the loopback endpoint during startup.
 
-On 2026-12-27, **Slay the Spire 2** reached Godot 4.5.1 and FMOD in Play build 5, then stopped in CoreCLR
-initialization before the title screen. The game bundles .NET in a separate arm64 runtime directory, so
-the single-file detector missed it. Play build 6 checks the prepared runtime and requests a 1 GB JIT pool
-even with an older install record. On iPad the pool worked. The public beta (v0.115.0) reported loading
-the main menu, then .NET aborted while releasing a temporary keychain item. Play 7 returns the macOS
-result for an item without a file keychain. The change passed a Mac check with the bundled .NET library.
-Play 7 also supplies page size and zero guest-visible swap on denied memory-statistics reads after a
-separate error in the game’s system information task. Gameplay still needs an iPad test.
+On 2026-12-27, **Slay the Spire 2** gameplay was confirmed on iPad with MacShack build 3 and Play build 7
+through Steam Big Picture. The public beta (v0.115.0) supported save format 27. The public release tested
+that day (v0.111.1) expected format 24 and attempted recovery on a newer save.
+
+Godot 4.5.1 loads CoreCLR from a separate arm64 runtime directory. Play build 6 began detecting that
+directory and requesting a 1 GB JIT pool even for previously prepared games. Play build 7 fixed a .NET
+crash when releasing temporary keychain items and added fallbacks for denied page size and swap queries.
 
 ## Games that play
 
