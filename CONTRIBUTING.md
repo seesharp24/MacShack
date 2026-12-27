@@ -88,6 +88,11 @@ or iOS kills dyld on a cached invalid page.
 | Virtual display geometry (`SHACK_DISPLAY_SIZE`) | `clang host/probe/test_display_profile.c -framework CoreGraphics -o /tmp/t && /tmp/t` |
 | Layer autoresizing (iOS simulator; Chromium's layer tree) | header of `host/probe/test_layer_resize.m` (expect `layer resize ok`) |
 | Main-nib parsing | header of `host/probe/test_nib.m` |
+| Main menu, delegate and outlet connections from a keyed nib | header of `host/probe/test_menu_nib.m` |
+| Game panels, utility panels and ordered window numbers | header of `host/probe/test_panel.m` |
+| Software drawing, bitmap orientation, nested contexts, AIR launch and first-frame notification | header of `host/probe/test_drawing.m` |
+| AppKit string constants and legacy drag types | header of `host/probe/test_appkit_constants.m` |
+| Unknown AppKit calls with ignored integer and object arguments | header of `host/probe/test_appkit_forwarding.m` |
 | Quit sequence (`terminate:`, `applicationShouldTerminate:`) | `clang -fobjc-arc shims/AppKit/ShackTerminate.m host/probe/test_terminate.m -framework Foundation -o /tmp/t && /tmp/t` (expect `terminate ok`) |
 | MacShack's first screen (iOS simulator preview) | header of `host/probe/test_launcher.swift` |
 
@@ -114,6 +119,7 @@ or iOS kills dyld on a cached invalid page.
 | Steam client setup: Valve's manifest, unpacking, compared with Valve's own install (downloads ~412 MB once) | header of `host/probe/test_steam_setup.swift` (expect `steam setup ok`) |
 | Big Picture fingers as Chromium touches (`host/ShackSteamTouch.m`, fake CEF structs) | `clang -fobjc-arc host/ShackSteamTouch.m host/probe/test_steam_touch.m -framework Foundation -o /tmp/t && /tmp/t` (expect `steam touch ok`) |
 | In-process semaphores and shared memory for Steam (`shims/SteamClient/SteamIPC.c`) | `clang host/probe/test_steam_ipc.c shims/SteamClient/SteamIPC.c -o /tmp/t && /tmp/t` (expect `steam ipc ok`) |
+| System V shared memory for translated games | header of `host/probe/test_guest_shm.c` |
 | Steam's pthread keys beyond the process's 512 (`shims/SteamClient/SteamTSD.c`) | `clang host/probe/test_steam_tsd.c shims/SteamClient/SteamTSD.c -o /tmp/t && /tmp/t` (expect `steam tsd ok`) |
 | An Intel game's Steam API under AArchX (Steam running) | header of `prep/aarchx/check_steam_api.c` (expect `steam api ok` with the same hash as Rosetta) |
 
@@ -185,6 +191,9 @@ handles STR/STUR/STP (general and SIMD registers), STXR/STXP/STLR, CAS and the L
 `[ShackTrapJIT] unhandled instruction`.
 
 ### AArchX (Intel games)
+
+For the optional Steam build, the header of `host/probe/test_play_intel.m` describes
+how to check installation and verification against the pinned support archive.
 
 Build steps, the AArchX test suites and MacShack's `check_*` programs are in
 [prep/aarchx/README.md](prep/aarchx/README.md). `prep/aarchx/smoke.sh [game...]` runs the Intel games in its own list

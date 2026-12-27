@@ -19,6 +19,76 @@ Godot 4.5.1 loads CoreCLR from a separate arm64 runtime directory. Play build 6 
 directory and requesting a 1 GB JIT pool even for previously prepared games. Play build 7 fixed a .NET
 crash when releasing temporary keychain items and added fallbacks for denied page size and swap queries.
 
+### Cube Escape Collection
+
+**Confirmed working on iPad on 2026-12-28** through Steam with MacShack build 3 and
+Play build 17. The game and its bundled Adobe AIR framework are both x86_64.
+Build Play with the [Intel option](steam-arm64.md#enable-intel-mac-games-in-play).
+The first Intel launch needs an Internet connection to download the support files.
+
+<details>
+<summary>How the fork brought up Adobe AIR on iPad</summary>
+
+The Steam Mac version first ran under AArchX in the Mac VM. Play 7 omitted the translator
+and exited 126. On iPad, Play 8 with the Intel option
+verified the runtime and started JIT. The game exited 4 when the loader rejected the bundled
+Adobe AIR framework's unused dependency on AGL, a legacy macOS graphics framework.
+
+Play 9 checked for AGL imports and loaded the game's AIR framework on iPad. The game then
+exited 4 at `-[NSNib initWithNibData:bundle:]`. AIR loads its app controller and menu from a
+localized keyed archive before entering the event loop.
+
+Play 10 loaded all four menus and the app controller on iPad. The game entered its event
+loop, then received SIGSYS on `shmget`. Play 11 implements System V shared memory within
+the translated game's process. A Mac test using the game's own AIR runtime created, attached,
+detached and removed its 64,528-byte segment and reached the Steamworks extension.
+
+On 2026-12-28 Play 11 created the segment on iPad and received Steam's reply. AIR then
+read the frame of its released `AIR_PlayerContentWindow` and the Objective-C bridge trapped.
+The panel initializer had rejected all panels to keep floating overlays off the screen.
+Play 12 allows panel subclasses that override both main and key window eligibility. It also
+supplies a Core Graphics port during software drawing. In the Mac VM, a probe using the
+game's translated view and the new graphics port produced changing 1600 × 960 frames.
+
+Play 12 created the AIR panel on iPad, then failed in `addObject:` while assembling the
+six legacy drag types. The invalid object address `0xc3c031` matches the bytes of the
+translator's fallback for missing functions. Four of the pasteboard strings were missing
+from AppKit. Play 13 exports those strings and AIR's other missing AppKit data imports.
+A Mac run with the shim values registered all six types and reached software rendering.
+
+On iPad, Play 13 loaded Steamworks, started audio and presented the window. AIR then
+queried `+[NSWindow windowNumbersWithOptions:]` with the integer flag `0x10` (all spaces).
+The fallback signature described the argument as an object and the translator tried to
+read a block header at address `0x10`. Play 14 implements the typed query with the existing
+front-to-back list of MacShack windows. The translated Mac test passed both queries and
+reached software rendering.
+
+Play 14 stayed at the Play loading screen on the iPad until the owner closed it after
+about four minutes. The window was attached, but there was no software frame, game splash
+or audible sound. The guest loop went idle. The logs did not capture the exact wait.
+AIR checks the main thread and uses synchronous main-thread callbacks. Play 15 defaults
+its application to the UIKit main loop, requests a redraw when the panel comes forward
+and signals the loading overlay on the first visible bitmap. An explicit
+`SHACK_APP_THREAD` setting still takes precedence.
+
+Play 15 published a 1373 × 954 software frame on the iPad. It exited 139 before the
+overlay faded. A translated Mac trace showed AIR requesting the macOS Dock while adjusting
+the menu bar. The missing NSWorkspace method left the bridge treating the default launch
+option `0x10000` as an object. Play 16 reports the external launch as unavailable and
+uses word-sized integers for ignored arguments in the AppKit fallback. The translated Mac
+test continued rendering after the request.
+
+Play 16 published the first frame and then hit a bus error in `___bzero` while AIR
+cleared memory. The loading screen stayed up after game audio stopped. A Mac test
+with `OCERZ_NO_MMAP_HINT=1` put AIR's allocations in the guest arena and reproduced
+repeated failures to reserve freed heap pages, followed by a different memory fault.
+Play 17 lets fixed Mach allocations claim those pages without asking for extra space
+after them. The [regression test](../prep/aarchx/check_vm_refill.c) verifies that
+existing data and guards stay protected. The translated Mac test ran for 100 seconds
+without a mapping failure. The iPad retest reached the game successfully.
+
+</details>
+
 ## Games that play
 
 **Apple silicon (native)**

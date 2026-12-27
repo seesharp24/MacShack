@@ -1,8 +1,10 @@
-# Native arm64 Steam build
+# Steam build for arm64 and optional Intel games
 
 This configuration runs the Mac versions of **shapez 2** and **Slay the Spire 2** on iPad.
+With the [Intel option](#enable-intel-mac-games-in-play), Play build 17 also runs
+**[Cube Escape Collection](compat-status.md#cube-escape-collection)** through Steam on iPad.
 It includes Steam, Local Games, the built-in JIT extension, support for Unity Mono and Godot CoreCLR, and
-the on-device signing self-test. The project generator omits AArchX, Heroic and its Python and Node
+the on-device signing self-test. By default the project generator omits AArchX, Heroic and its Python and Node
 dependencies, metalgldrv, the optional Mono catalog and the other developer probes.
 Use the [full project](../README.md#building) for those components.
 
@@ -24,6 +26,30 @@ python3 -I prep/steam-arm64.py build/steam/MacShack \
 The generator copies tracked source files and applies the two zsign patches to an isolated copy.
 It leaves your working tree and local signing overrides alone. After editing the sources,
 generate a new project in a fresh directory. Use the same directory throughout the build.
+
+## Enable Intel Mac games in Play
+
+For x86_64 support, initialize the translator and add `--intel` to the generation command above.
+Use a fresh output directory. This option applies the pinned AArchX patch in the generated project
+and builds a signed ARM64 `libOcerz.dylib` for Play. The parent launcher stays native.
+
+```sh
+git submodule update --init vendor/AArchX
+python3 -I prep/steam-arm64.py --intel build/steam/MacShack \
+  build/OpenSSL/Frameworks/OpenSSL.xcframework/ios-arm64/OpenSSL.framework
+```
+
+On the first Intel launch, Play downloads the [11 MB support archive](https://github.com/Jfishin/MacShack/releases/tag/prebuilt-deps)
+over HTTPS. It checks the pinned archive digest and extracts only AArchX's macOS 27 APIs and x86_64 guest libraries.
+A second digest covers all 186 extracted files. Later Intel launches use the verified private cache offline.
+If the cache is cleared or damaged, launch with Internet access to restore it. A failed download returns
+to the launcher with the reason in the Play report. Native games skip this step.
+
+The translator reads guest libraries as Intel inputs. The iOS app contains the native translator
+and its existing shims. The optional configuration covers 64-bit Intel Mac games only.
+The active support archive comes from the upstream release identified in `play/PlayIntel.m`.
+To update the pin, verify both the full archive and a manifest of relative paths, a space,
+the lowercase SHA-256 of each file, and a newline, sorted by path.
 
 ## Compile and verify locally
 
