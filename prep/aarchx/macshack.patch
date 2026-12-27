@@ -287,11 +287,52 @@ index d8888fb6..b6678f88 100644
      return 1;
  }
  
+diff --git a/src/apidb.c b/src/apidb.c
+index 445e3ed0..649b0d67 100644
+--- a/src/apidb.c
++++ b/src/apidb.c
+@@ -360,6 +360,14 @@ static int ad_record(AdParse *p, int line, char **f, int nf)
+         if (nf != 3)
+             return ad_refuse(p, line, "a stub record has %d fields, want 3: stub <export> <reason>",
+                              nf);
++        /* MacShack: the published 27.0 database predates this guest signal handler. */
++        if (!strcmp(f[1], "_sigignore") && !strcmp(f[2], "override") &&
++            p->lib->pub.install_name && !strcmp(p->lib->pub.install_name, "/usr/lib/libSystem.B.dylib")) {
++            if (!ad_add_entry(p, line, OCERZ_API_SPECIAL, f[1], &e))
++                return 0;
++            e->handler = "sigignore";
++            return 1;
++        }
+         if (!ad_add_entry(p, line, OCERZ_API_STUB, f[1], &e))
+             return 0;
+         e->reason = f[2];
 diff --git a/src/bridge.c b/src/bridge.c
-index 85d00a67..a4ff947e 100644
+index 85d00a67..d6a62e26 100644
 --- a/src/bridge.c
 +++ b/src/bridge.c
-@@ -2998,6 +2998,7 @@ static const BrHandler g_br_handlers[] = {
+@@ -1348,6 +1348,13 @@ static int br_signal(struct OcerzVM *vm, OcerzCPU *cpu)
+     return br_settle(vm, cpu);
+ }
+ 
++/* MacShack: sigignore changes the guest's disposition, like signal(sig, SIG_IGN). */
++static int br_sigignore(struct OcerzVM *vm, OcerzCPU *cpu)
++{
++    return br_posix(vm, cpu, ocerz_guest_signal(vm, cpu, (int)cpu->gpr[OCERZ_RDI],
++                                               (uintptr_t)SIG_IGN, NULL));
++}
++
+ static int br_sigprocmask(struct OcerzVM *vm, OcerzCPU *cpu)
+ {
+     return br_posix(vm, cpu, ocerz_guest_sigprocmask(vm, cpu, (int)cpu->gpr[OCERZ_RDI],
+@@ -2706,6 +2713,7 @@ static const BrHandler g_br_handlers[] = {
+     { "chkstk",          br_chkstk },
+     { "sigaction",       br_sigaction },
+     { "signal",          br_signal },
++    { "sigignore",       br_sigignore },
+     { "sigprocmask",     br_sigprocmask },
+     { "pthread_sigmask", br_pthread_sigmask },
+     { "i386_set_ldt", br_i386_set_ldt },
+@@ -2998,6 +3006,7 @@ static const BrHandler g_br_handlers[] = {
      { "pthread_setspecific", ocerz_sys_pthread_setspecific },
      { "pthread_getspecific", ocerz_sys_pthread_getspecific },
      { "pthread_create",      ocerz_sys_pthread_create },
@@ -3005,6 +3046,79 @@ index 7c84cb1f..4d81f69d 100644
  
  #define OCERZ_GUEST_PAGE OCERZ_GUEST_PAGE_SIZE
  #define OCERZ_HOST_PAGE  OCERZ_HOST_PAGE_SIZE
+diff --git a/src/objcbridge.c b/src/objcbridge.c
+index ec1cac10..7e05dca7 100644
+--- a/src/objcbridge.c
++++ b/src/objcbridge.c
+@@ -2018,6 +2018,38 @@ static void ob_guarded_body(void *ctx)
+     ob_perform(g->cpu, g->sig, g->fn, g->slots, g->nslots, 0, g->what);
+ }
+ 
++/* MacShack: native dyld does not know which framework owns a translated
++   class. Foundation otherwise returns the app bundle for +bundleForClass:,
++   and -classNamed: can try to open the x86 framework as native code. */
++static void *ob_class_bundle(void *bundle_class, uint64_t guest_class)
++{
++    uint64_t image = 0;
++    if (!guest_class || !ocerz_objcbridge_is_defined(guest_class) ||
++        !ocerz_dyld_image_containing(guest_class, NULL, &image) || !image)
++        return NULL;
++    const char *path = ocerz_g2h(image);
++    const char *fw = strstr(path, ".framework/");
++    if (!fw || !strncmp(path, "/System/", 8))
++        return NULL;
++    const char *next;
++    while ((next = strstr(fw + 1, ".framework/")))
++        fw = next;
++    size_t len = (size_t)(fw - path) + strlen(".framework");
++    char root[PATH_MAX];
++    if (len >= sizeof root)
++        return NULL;
++    memcpy(root, path, len);
++    root[len] = 0;
++    void *(*create)(void *, const char *, uint32_t) = ob_need(&g_ob_CFStringCreateWithCString);
++    void *str = create(NULL, root, OB_UTF8);
++    if (!str)
++        return NULL;
++    void *(*send)(void *, void *, void *) = ob_need(&g_ob_msgSend);
++    void *bundle = send(bundle_class, ob_sel_registerName("bundleWithPath:"), str);
++    ((void (*)(void *))ob_need(&g_ob_CFRelease))(str);
++    return bundle;
++}
++
+ /* +[NSBundle bundleWithIdentifier:] knows only the bundles host dyld loaded,
+    so for a framework ocerz's loader mapped it answers nil: D3DMetal looks its
+    own bundle up that way to find the shader library it ships.  When the host
+@@ -2218,6 +2250,29 @@ static int ob_send_via(struct OcerzVM *vm, OcerzCPU *cpu, ObKind kind, int stret
+ 
+     void *asked = NULL;
+     int answers_imp = sig->ret == 'p' && sig->nargs == 3 && ob_answers_imp(sel);
++    /* MacShack: only handle an exact guest framework match. */
++    if (kind == OB_PLAIN && !imp && sig->ret == 'p' && sig->nargs == 3 &&
++        (!strcmp(selname, "bundleForClass:") || !strcmp(selname, "classNamed:")) &&
++        !strcmp(ob_class_getName(cls), "NSBundle")) {
++        uint64_t arg = ob_named(sig, cpu, 2, 'p');
++        void *answer = NULL;
++        if (ob_class_isMetaClass(cls) && !strcmp(selname, "bundleForClass:")) {
++            answer = ob_class_bundle(recv, arg);
++        } else if (!ob_class_isMetaClass(cls) && !strcmp(selname, "classNamed:") && arg) {
++            static ObSym lookup = OB_SYM(OCERZ_OBJC_LIBOBJC, "objc_lookUpClass");
++            ObText text;
++            ob_text(ocerz_g2h(arg), &text, selname);
++            void *candidate = ((void *(*)(const char *))ob_need(&lookup))(text.s);
++            ob_text_free(&text);
++            if (candidate && ob_class_bundle(cls, ocerz_h2g(candidate)) == recv)
++                answer = candidate;
++        }
++        if (answer) {
++            ob_return(cpu, ocerz_h2g(answer));
++            ocerz_bridge_lower(&outer);
++            return ob_settle(vm, cpu);
++        }
++    }
+     void *bundle_id = NULL;
+     int bundle_lookup = kind == OB_PLAIN && sig->ret == 'p' && sig->nargs == 3 && ob_class_isMetaClass(cls) &&
+                         strcmp(selname, "bundleWithIdentifier:") == 0;
 diff --git a/src/objcclass.c b/src/objcclass.c
 index f1e53890..ac86b73d 100644
 --- a/src/objcclass.c
@@ -4518,9 +4632,18 @@ index 37ee97e9..631bfddf 100644
          printf("test_a64emit: all encodings validated\n");
      else
 diff --git a/tools/sdkgen/overrides b/tools/sdkgen/overrides
-index e7e125ea..9fecc180 100644
+index e7e125ea..6e6dfef2 100644
 --- a/tools/sdkgen/overrides
 +++ b/tools/sdkgen/overrides
+@@ -275,7 +275,7 @@
+ # system call numbers.
+ #
+ # The rest of the signal interface: sigvec, sigblock, sigsetmask, the System
+-# V sigset, sighold, sigrelse, sigignore, sigpause and siginterrupt,
++# V sigset, sighold, sigrelse, sigpause and siginterrupt,
+ # bsd_signal, and the private double-underscore entries behind them all read
+ # or wait on the host's signal state, which is not the guest's.  sigsuspend,
+ # pause, sigpending and sigwait are special instead, and wait on or read the
 @@ -708,6 +708,7 @@ stub _wordexp override
  
  special _pthread_exit pthread_exit
@@ -4529,6 +4652,15 @@ index e7e125ea..9fecc180 100644
  special _pthread_key_create pthread_key_create
  special _pthread_key_delete pthread_key_delete
  special _pthread_key_init_np pthread_key_init_np
+@@ -847,7 +848,7 @@ stub _sigsetmask override
+ stub _sigset override
+ stub _sighold override
+ stub _sigrelse override
+-stub _sigignore override
++special _sigignore sigignore
+ stub _sigpause override
+ stub _siginterrupt override
+ stub _bsd_signal override
 @@ -1626,6 +1627,17 @@ fn ___mulsc3 __mulsc3 {ff}(ffff)
  fn ___powidf2 __powidf2 d(di)
  fn ___powisf2 __powisf2 f(fi)
