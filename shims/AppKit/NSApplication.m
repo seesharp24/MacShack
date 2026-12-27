@@ -1,4 +1,5 @@
 #import "ShackAppKit.h"
+#import "ShackAppThread.h"
 #import "ShackTerminate.h"
 #import <pthread.h>
 NSApplication *NSApp;
@@ -36,7 +37,7 @@ static BOOL UIKitMainModel(void);
 - (void)shack_addWindow:(NSWindow *)w { ShackMainSync(^{ if (![self->_windows containsObject:w]) [self->_windows addObject:w]; }); }
 - (void)shack_setKeyWindow:(NSWindow *)w { ShackMainSync(^{ self->_key = w; }); }
 
-static BOOL UIKitMainModel(void) { const char *v = getenv("SHACK_APP_THREAD"); return v && !strcmp(v, "main"); }
+static BOOL UIKitMainModel(void) { return ShackUsesUIKitMain(NSApp, getenv("SHACK_APP_THREAD")); }
 - (void)finishLaunching {
     NSNotification *n = [NSNotification notificationWithName:NSApplicationDidFinishLaunchingNotification object:self];
     void (^launch)(void) = ^{
@@ -50,8 +51,11 @@ static BOOL UIKitMainModel(void) { const char *v = getenv("SHACK_APP_THREAD"); r
     if (!UIKitMainModel()) { _appLoop = CFRunLoopGetCurrent(); NoteAppLoop(_appLoop); launch(); return; }
     // Older model: the delegate on UIKit's main thread. A run-loop block, not a main-queue block: a delegate that never
     // returns would keep the GCD main queue busy forever and every dispatch_sync to main would deadlock.
-    CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, launch);
-    CFRunLoopWakeUp(CFRunLoopGetMain());
+    ShackScheduleMainLaunch(^{
+        NSLog(@"[ShackAppKit] launching %@ on UIKit's main loop", NSStringFromClass(self.class));
+        launch();
+        NSLog(@"[ShackAppKit] launch delegate returned on UIKit's main loop");
+    });
 }
 static void KeepAlive(void *info) {}
 - (void)run {
