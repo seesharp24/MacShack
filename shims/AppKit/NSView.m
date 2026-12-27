@@ -1,6 +1,6 @@
 #import "ShackAppKit.h"
 #import <objc/message.h>
-@implementation NSView { UIView *_ui; CALayer *_layer; NSMutableArray *_subviews; NSMutableArray *_tracking; BOOL _bestGL, _needsDisplay; CGSize _reshaped; NSUInteger _autoresizing; }
+@implementation NSView { UIView *_ui; CALayer *_layer; NSMutableArray *_subviews; NSMutableArray *_tracking; BOOL _bestGL, _needsDisplay; CGSize _reshaped; NSUInteger _autoresizing; const NSRect *_drawingRect; }
 // ponytail: stored, never fire (see NSTrackingArea); touches reach the view as NSEvents.
 - (void)addTrackingArea:(id)area { if (!area) return; if (!_tracking) _tracking = [NSMutableArray array]; [_tracking addObject:area]; }
 - (void)removeTrackingArea:(id)area { [_tracking removeObject:area]; }
@@ -122,18 +122,52 @@
     CFRunLoopWakeUp(loop);
 }
 - (void)setNeedsDisplayInRect:(NSRect)r { [self setNeedsDisplay:YES]; }
+- (void)getRectsBeingDrawn:(const NSRect **)rects count:(NSInteger *)count {
+    // setNeedsDisplayInRect: coalesces all damage into one full redraw.
+    if (rects) *rects = _drawingRect;
+    if (count) *count = _drawingRect ? 1 : 0;
+}
+- (void)shack_drawBounds:(NSRect)bounds {
+    const NSRect *previous = _drawingRect;
+    _drawingRect = CGRectIsEmpty(bounds) ? NULL : &bounds;
+    @try {
+        ((void (*)(id, SEL, NSRect))objc_msgSend)(self, @selector(drawRect:), bounds);
+    } @finally {
+        _drawingRect = previous;
+    }
+}
 - (void)displayIfNeeded {
     if (!_needsDisplay) return;
     _needsDisplay = NO;   // before drawing: drawRect: may already ask for the next frame
-    if ([self respondsToSelector:@selector(openGLContext)]) {
+    // AIR has an optional openGLContext accessor even in software mode. Calling
+    // it here would ask AIR to create a GL context for an ordinary NSView.
+    if ([self isKindOfClass:NSClassFromString(@"NSOpenGLView")]) {
         id ctx = [self performSelector:@selector(openGLContext)];
         [ctx performSelector:@selector(makeCurrentContext)];
         if (!CGSizeEqualToSize(_reshaped, self.bounds.size)) {
             _reshaped = self.bounds.size;
             if ([self respondsToSelector:@selector(reshape)]) [self performSelector:@selector(reshape)];
         }
+        [self shack_drawBounds:self.bounds];
+        return;
     }
-    ((void (*)(id, SEL, NSRect))objc_msgSend)(self, @selector(drawRect:), self.bounds);
+    @autoreleasepool {
+        NSRect bounds = self.bounds;
+        CGFloat scale = self.window.backingScaleFactor;
+        CGImageRef image = ShackDrawInContext(bounds, scale > 0 ? scale : 1, self.isFlipped, ^{
+            [self shack_drawBounds:bounds];
+        });
+        if (!image) return;
+        ShackMainSync(^{
+            [CATransaction begin];
+            [CATransaction setDisableActions:YES];
+            UIView *view = self.uiView;
+            view.layer.contents = (__bridge id)image;
+            [CATransaction commit];
+            if (view.window && !view.hidden) ShackSoftwareFramePresented(image, self.class);
+        });
+        CGImageRelease(image);
+    }
 }
 - (void)display { _needsDisplay = YES; [self displayIfNeeded]; }
 - (BOOL)inLiveResize { return NO; }

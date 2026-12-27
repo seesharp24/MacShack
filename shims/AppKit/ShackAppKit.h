@@ -55,6 +55,8 @@ void ShackStubInvoke(id self, NSInvocation *inv);
 // Springs and struts (ShackLayout.m): one axis after the parent resized; a layer's sublayers after it resized.
 CGFloat ShackResized(CGFloat pos, CGFloat len, CGFloat oldParent, CGFloat newParent, NSUInteger minMargin, NSUInteger size, NSUInteger maxMargin, NSUInteger mask, CGFloat *outLen);
 void ShackResizeSublayers(CALayer *l, CGSize old);
+CGImageRef ShackDrawInContext(CGRect bounds, CGFloat scale, BOOL flipped, void (^draw)(void)) CF_RETURNS_RETAINED;
+void ShackSoftwareFramePresented(CGImageRef image, Class viewClass);
 static inline void ShackMainSync(dispatch_block_t b) { if (NSThread.isMainThread) b(); else dispatch_sync(dispatch_get_main_queue(), b); }
 
 @class NSWindow, NSView, NSEvent, NSApplication;
@@ -111,6 +113,7 @@ static inline void ShackMainSync(dispatch_block_t b) { if (NSThread.isMainThread
 @property (nonatomic) NSRect frame; @property (nonatomic, weak) id delegate; @property (nonatomic, readonly) CGFloat backingScaleFactor;
 @property (nonatomic, readonly) NSScreen *screen; @property (nonatomic, readonly) NSInteger windowNumber; @property (nonatomic) NSInteger level;
 @property (nonatomic, readonly) BOOL isKeyWindow; @property (nonatomic, weak) NSResponder *firstResponder;
+@property (nonatomic, readonly) BOOL canBecomeMainWindow, canBecomeKeyWindow;
 - (instancetype)initWithContentRect:(NSRect)r styleMask:(NSWindowStyleMask)m backing:(NSBackingStoreType)b defer:(BOOL)d;
 - (void)makeKeyAndOrderFront:(id)s; - (void)orderFront:(id)s; - (void)makeKeyWindow; - (void)makeMainWindow; - (void)close;
 - (BOOL)makeFirstResponder:(NSResponder *)r; - (void)setFrame:(NSRect)r display:(BOOL)d; - (void)toggleFullScreen:(id)s; - (void)center;

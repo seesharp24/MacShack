@@ -89,11 +89,7 @@ SHACK_SAFETY_NET
 - (NSInteger)numberOfColorComponents { return 3; }
 @end
 
-// ponytail: drawing into AppKit graphics contexts (cursor images, message boxes) draws nothing; the game renders with Metal.
-@interface NSGraphicsContext : NSObject @end
-@implementation NSGraphicsContext
-SHACK_SAFETY_NET
-@end
+// Paths and fills are stubs. Software drawRect: uses the Core Graphics port in ShackDrawing.m.
 @interface NSBezierPath : NSObject @end
 @implementation NSBezierPath
 SHACK_SAFETY_NET
@@ -216,7 +212,7 @@ SHACK_SAFETY_NET
 - (instancetype)initWithContentsOfFile:(NSString *)path byReference:(BOOL)byRef { return [super init]; }
 - (BOOL)play { return YES; } - (BOOL)stop { return YES; } - (BOOL)isPlaying { return NO; }
 @end
-// Crimson Desert's overlay banner links these; its NSPanel init gets nil (NSWindow.m), so they only need to exist.
+// Crimson Desert's overlay banner links these; its NSPanel init gets nil (NSPanel.m), so they only need to exist.
 // ponytail: safety-net shells. runAnimationGroup: runs no blocks, stackViewWithViews: answers nil.
 @interface NSStackView : NSView @end
 @implementation NSStackView SHACK_SAFETY_NET @end

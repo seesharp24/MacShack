@@ -300,15 +300,6 @@ NOP(setExcludedFromWindowsMenu:(BOOL)f) NOP(setCanHide:(BOOL)f) NOP(registerForD
 }
 @end
 
-// Floating utility windows. ponytail: init answers nil. iOS shows one fullscreen game window (orderFront: hands a
-// window the whole screen), and Crimson Desert's only panel, PAOverlayBanner (a spinner/text toast), guards nil and so
-// skips its NSStackView and Auto Layout setup, which would need real anchors. Make it a window that is never
-// presented when a game needs the panel object itself.
-@interface NSPanel : NSWindow @end
-@implementation NSPanel
-- (instancetype)initWithContentRect:(NSRect)r styleMask:(NSWindowStyleMask)m backing:(NSBackingStoreType)b defer:(BOOL)d { return nil; }
-@end
-
 // The island menu's Keyboard button (host GameOverlay.swift): the iOS keyboard for the game's window.
 void ShackAppKitToggleKeyboard(void) {
     ShackMainSync(^{
