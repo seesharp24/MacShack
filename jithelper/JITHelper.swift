@@ -3,7 +3,7 @@ import StikJIT
 
 // MacShack's built-in JIT enabler: a hidden share extension that MacShack starts for its own PID
 // (host/ShackJITHelper.m). A debugger client cannot live in MacShack itself: attaching suspends every thread of the
-// target, the client's included. StikJIT connects through LocalDevVPN (10.7.0.1, RemotePairing's port) with the imported pairing
+// target, the client's included. StikJIT connects through the local VPN (10.7.0.1, RemotePairing's port) with the imported pairing
 // file, mounts the Developer Disk Image when needed (cached in this extension's Library), attaches and runs our
 // script, which prepares the RX pool ShackJITPoolSetup asks for and detaches. The log lines go back to MacShack in
 // the completed request; a failure cancels the request with the error.
@@ -41,12 +41,14 @@ final class MacShackJITRequestHandler: NSObject, NSExtensionRequestHandling {
             try pairingData.write(to: pairing, options: [.atomic, .completeFileProtection])
             let cache = fm.urls(for: .libraryDirectory, in: .userDomainMask)[0].appendingPathComponent("StikJIT", isDirectory: true)
             try fm.createDirectory(at: cache, withIntermediateDirectories: true)
-            let port = RemotePairingPort.discover()
-            note("attaching to MacShack pid \(pid) (remote pairing port \(port.map { "\($0)" } ?? "49152: no Bonjour answer"))")
-            // forceScript: our script is the whole protocol (pool prepare + detach), whatever TXM detection says.
-            try StikJIT.enableJIT(targetPID: pid, pairingFile: pairing, ddiPaths: .default(in: cache),
-                                  configuration: .init(rsdPort: port ?? 49152), script: .custom(script), forceScript: true,
-                                  preparationProgress: { note("\($0)") }, progress: note)
+            try JITLoopback.withSession(note: note) {
+                let port = RemotePairingPort.discover()
+                note("attaching to game pid \(pid) (remote pairing port \(port.map { "\($0)" } ?? "49152: no Bonjour answer"))")
+                // forceScript: our script is the whole protocol (pool prepare + detach), whatever TXM detection says.
+                try StikJIT.enableJIT(targetPID: pid, pairingFile: pairing, ddiPaths: .default(in: cache),
+                                      configuration: .init(rsdPort: port ?? 49152), script: .custom(script), forceScript: true,
+                                      preparationProgress: { note("\($0)") }, progress: note)
+            }
             let item = NSExtensionItem()
             item.userInfo = ["log": lines.joined(separator: "\n")]
             context.completeRequest(returningItems: [item])

@@ -13,3 +13,11 @@ macshack-prebuilt-deps.tar.gz
 vendor/Python.xcframework/
 heroic-kit/shell/node_modules/
 vendor/python-packages/
+
+# Pinned loopback sources, Rust output and public interoperability test data
+/vendor/loopback/
+# Local development and export material
+*.mobileprovision
+*.p12
+*.ipa
+pairingFile.plist

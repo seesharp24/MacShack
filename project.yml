@@ -248,13 +248,15 @@ targets:
     platform: iOS
     sources:
       - path: jithelper
+      - path: vendor/loopback/ios/HengeJITHelper/HengeEMProxy.c   # prep/loopback.sh
       - path: host/probe/macshack-jit.js
         buildPhase: resources
     info:
       path: jithelper/Info.plist
       properties:
         CFBundleDisplayName: MacShack JIT
-        NSLocalNetworkUsageDescription: MacShack connects to this device through LocalDevVPN to enable JIT.
+        CFBundleVersion: "3"
+        NSLocalNetworkUsageDescription: MacShack connects to this device through WireGuard Loopback or LocalDevVPN to enable JIT.
         NSBonjourServices: [_remotepairing._tcp]   # RemotePairing's port (jithelper/JITHelper.swift)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.share-services
@@ -264,6 +266,9 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(MACSHACK_BUNDLE_ID).jit
+        SWIFT_OBJC_BRIDGING_HEADER: vendor/loopback/ios/HengeJITHelper/HengeEMProxy.h
+        LIBRARY_SEARCH_PATHS: ['$(inherited)', '$(SRCROOT)/vendor/loopback/ios/deps/lib']
+        OTHER_LDFLAGS: "$(inherited) -lhenge_emproxy -framework Security -framework CoreFoundation -liconv -lresolv"
         SWIFT_VERSION: "5.0"
         LD_RUNPATH_SEARCH_PATHS: "@executable_path/../../Frameworks"   # StikJIT is embedded once, in the app
     dependencies:
@@ -429,6 +434,7 @@ targets:
       path: host/Info.plist
       properties:
         CFBundleDisplayName: MacShack
+        CFBundleVersion: "3"
         UILaunchScreen: {}
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true

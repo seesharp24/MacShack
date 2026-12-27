@@ -12,6 +12,17 @@ Intel Mac games and Windows games are translated as they run. MacShack sets up V
 Big Picture, sign-in, downloads, cloud saves and controllers, the way they work on a Mac. For GOG, Epic and Amazon
 games it runs the open-source Heroic Games Launcher the same way.
 
+## Loopback Assist
+
+This fork adds support for the standard WireGuard Loopback profile to MacShack’s JIT extension.
+The extension checks the route before connecting to the device. It reuses a working local endpoint or starts one
+for the request and stops it on success or failure. A busy endpoint that fails the check is left alone.
+If JIT times out, check the tunnel, close other loopback tools and retry. The pairing file is still required.
+
+`prep/loopback.sh` builds the helper from [pinned Henge sources](https://github.com/seesharp24/Henge/tree/a0bef52e79d04967485c762d911fcc58ea4d191a/ios/emproxy)
+and runs the native tests. Run it before XcodeGen. Its first run needs network access. It uses the public profile
+data for interoperability and never reads your VPN settings. Henge and a standalone helper app are unnecessary.
+
 ## What it does
 
 - **Apple silicon Mac games run natively:** Unity, Unreal, Godot, GameMaker, SDL and more. MacShack adapts each game's
@@ -109,6 +120,7 @@ MacShack is source only for now: you build it on a Mac and install it with your 
 - Xcode 26.4 or newer (Mac App Store), signed in to your Apple Account (Xcode > Settings > Accounts).
 - [Homebrew](https://brew.sh), then XcodeGen, CMake and Ninja: `brew install xcodegen cmake ninja` (CMake and Ninja
   build the OpenGL driver, metalgldrv; without them the apps build without it).
+- Stable Rust with [rustup](https://rustup.rs) for this fork’s loopback helper, plus Python 3 and Git.
 - An Apple developer account. A free one works, with limits: apps stop opening after 7 days until you install them
   again, at most 3 apps can be installed through it at once, and it can register 10 new App IDs a week. MacShack uses
   two App IDs (the app and its JIT extension); MacShack Play, where games run, is a third, and a second installed app.
@@ -120,7 +132,8 @@ MacShack is source only for now: you build it on a Mac and install it with your 
   Xcode once.
 - On iPad, Full Screen Apps (Settings > Multitasking & Gestures) for mouse look: on Windowed Apps, iPadOS does not lock
   the pointer, so the cursor stays and the camera stops at the screen's edge (the app switcher and back is a stopgap).
-- LocalDevVPN, turned on. Games that need JIT (Unity Mono, Intel and Windows games) start only while it is on.
+- For JIT, turn on the standard WireGuard Loopback tunnel or LocalDevVPN. Keep it connected during startup.
+  With the stock WireGuard profile, MacShack JIT runs Loopback Assist automatically. You can leave SideStore closed.
 - Free space: Steam is a 420 MB download and its setup needs 3 GB free; Windows games take about 400 MB more; plus your
   games.
 
@@ -139,7 +152,9 @@ A Bluetooth controller is nice to have; MacShack also has an on-screen pad.
 ### Build and install
 
 ```sh
-git clone --recurse-submodules https://github.com/Jfishin/MacShack.git && cd MacShack
+git clone --recurse-submodules https://github.com/seesharp24/MacShack.git && cd MacShack
+rustup target add aarch64-apple-ios
+prep/loopback.sh
 git -C vendor/AArchX apply ../../prep/aarchx/macshack.patch
 curl -LO https://github.com/Jfishin/MacShack/releases/download/prebuilt-deps/macshack-prebuilt-deps.tar.gz
 tar -xzf macshack-prebuilt-deps.tar.gz
@@ -304,7 +319,11 @@ from its releases.
 
 ## License
 
-MacShack's own code is released under the [MIT License](LICENSE), except `windows-kit/`, which is GPL-3.0-or-later
+The loopback integration (`jithelper/JITLoopback.swift`, `prep/loopback.sh`, `host/probe/loopback/`) and Henge’s
+EMProxy code use [GPL-2.0-or-later](https://github.com/seesharp24/Henge/blob/a0bef52e79d04967485c762d911fcc58ea4d191a/LICENSE).
+The build script places the dependency and its license under `vendor/loopback/`. The JIT extension links that library.
+
+Upstream MacShack code is released under the [MIT License](LICENSE), except `windows-kit/`, which is GPL-3.0-or-later
 (see its LICENSE) because it builds on NotProton, and `heroic-kit/`, which is GPL-3.0 because it builds Heroic. MacShack
 and MacShack Play never compile or link anything from either.
 Third-party components keep their own licenses (table above).

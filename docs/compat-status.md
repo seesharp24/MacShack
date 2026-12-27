@@ -6,6 +6,11 @@ device. "Intel" = an x86_64 build, translated by AArchX. How to bring up a game:
 The lists below come from the test devices' recently played games on 12-11; the tables further down are older, per-game
 notes.
 
+## Fork test on iPad
+
+On 2026-12-27, **shapez 2** launched from Steam Big Picture and loaded an existing save with the native arm64
+Steam build, an RPPairing file and WireGuard Loopback. MacShack JIT supplied the loopback endpoint during startup.
+
 ## Games that play
 
 **Apple silicon (native)**

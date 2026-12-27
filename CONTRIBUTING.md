@@ -118,6 +118,8 @@ game thread without an autorelease pool leaks everything.
 
 | Check | Command |
 |---|---|
+| Loopback worker and local UDP transport | `prep/loopback.sh` |
+| Swift JIT session ownership, errors and cleanup | `host/probe/loopback/check.sh` after `prep/loopback.sh` |
 | JIT script (Node standard library only) | `node host/probe/test_jit_script.js` |
 | Objective-C JIT compile check | `xcrun --sdk iphoneos clang -target arm64-apple-ios26.0 -fobjc-arc -fsyntax-only -Wall -Wextra host/ShackJIT.m` |
 | Device probes | launch with `--jit-spike --jit-rewrite` or `--jit-spike --jit-alias`; add `--jit-debugger-alloc` to the rewrite probe to test debugger-allocated rather than ordinary mmap pages |
@@ -125,7 +127,7 @@ game thread without an autorelease pool leaks everything.
 The built-in JIT: with `Documents/StikJIT/pairingFile.plist` on the device, launches and `--jit-spike` start the
 `MacShackJIT` extension (`jithelper/`, StikJIT framework in `vendor/StikJIT`), which runs `host/probe/macshack-jit.js`
 against MacShack; its log is `Documents/Logs/jit-helper.log`. Without a pairing file, run the same script in StikDebug
-(Enable Script). Either way the device must stay unlocked and LocalDevVPN must be active.
+(Enable Script). Keep the device unlocked. The built-in helper supports WireGuard Loopback or LocalDevVPN.
 
 What the JIT design rests on (tested on iPhone 17 Pro Max, iOS 27):
 

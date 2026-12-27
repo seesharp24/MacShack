@@ -113,7 +113,7 @@ game afterwards (`devicectl device process terminate`) when it spins. For a larg
 4. Game-specific byte patches are a last resort: `prep/patch_<game>_*.py`, verify the original bytes, idempotent (run
    twice: `patched N site(s)`, then `already patched`).
 
-Unity Mono games also need JIT. MacShack starts its `MacShackJIT` extension (StikJIT, pairing file, LocalDevVPN) before
+Unity Mono games also need JIT. MacShack starts its `MacShackJIT` extension (StikJIT, pairing file, WireGuard Loopback or LocalDevVPN) before
 the game; the game's own Mono is adapted by `host/ShackTrapJIT.c`, or a catalog Mono rebuilt with
 `prep/unity-mono/dualmap.patch` is used when the revision matches (`prep/unity-mono/README.md`). Never write to the
 executable side of the pool directly: on iOS 26 and later (TXM devices) a mapping the debugger made executable cannot be
