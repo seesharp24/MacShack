@@ -209,12 +209,6 @@ SHACK_SAFETY_NET
 - (void)showWindow:(id)sender { [self.window makeKeyAndOrderFront:sender]; }
 - (void)close { [self.window close]; }
 @end
-@interface NSNib : NSObject @end   // ponytail: nibs beyond the main one are not instantiated (ShackNib.m reads MainMenu only)
-@implementation NSNib
-SHACK_SAFETY_NET
-- (instancetype)initWithNibNamed:(NSString *)name bundle:(NSBundle *)bundle { return [super init]; }
-- (BOOL)instantiateWithOwner:(id)owner topLevelObjects:(NSArray **)objects { if (objects) *objects = @[]; return NO; }
-@end
 @interface NSSound : NSObject @property (nonatomic) float volume; @property (nonatomic) BOOL loops; @end   // ponytail: interface sounds stay silent
 @implementation NSSound
 SHACK_SAFETY_NET
