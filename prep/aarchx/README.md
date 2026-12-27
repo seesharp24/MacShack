@@ -28,6 +28,10 @@ iOS changes are marked `MacShack:` in the source:
   store that misses the alias faults exactly as it would on the phone
 - native-mode memory that fits iOS: `OCERZ_ARENA_GB` sizes the identity arena (256 GB by default), and a non-PIE main
   is always slid into the arena on iOS (its low addresses are the host's, so the low shadow is never needed there)
+- fixed Mach allocations claim just the requested guest pages. AIR releases part of a heap mapping with
+  `vm_deallocate` and reserves it again with `vm_map`. Requiring a fresh trailing guard there refused the reservation
+  whenever the next page was occupied. Allocations placed by the translator still get guards. Fixed requests
+  overlapping existing data or guards still fail.
 - `src/keymgr.c`: libkeymgr for hosts without one (old GCC C++ runtimes: FMOD Ex, Shovel Knight)
 - an offline libcurl (iOS has none): every request on a multi handle ends at once with
   `CURLE_COULDNT_RESOLVE_HOST` (Feral's HTTP thread)
@@ -76,6 +80,9 @@ echo 'int ocerz_libstdcxx_shim;' > /tmp/stdcxx.c && G=runtime/guest/usr/lib
 clang -arch x86_64 -dynamiclib -install_name /usr/lib/libgcc_s.1.dylib -nostdlib \
   -Wl,-reexport_library,$G/libunwind.1.dylib /tmp/stdcxx.c -o $G/libgcc_s.1.dylib
 bash tests/run_dynamic_tests.sh && bash tests/run_native_tests.sh   # 134/134, 87/87
+# Refill an interior slot, a full host page and the last slot before an existing guard.
+clang -arch x86_64 -mmacosx-version-min=10.13 ../../prep/aarchx/check_vm_refill.c -o /tmp/check_vm_refill.x
+OCERZ_NO_MMAP_HINT=1 OCERZ_ARENA_GB=16 ./ocerz -native /tmp/check_vm_refill.x   # vm refill ok
 # MacShack checks: pthread_exit runs guest cleanup handlers; a non-PIE executable slides (scan rebase)
 for t in check_cleanup.c check_nopie.m check_packmul.c check_l0loop.c check_builtins.c check_ssemisc.c check_dlsym_deps.c check_dlsym_ondemand.c check_cabs.c check_cfuuid.c check_printf_l.c check_mmx.c check_shiftcl.c check_stacksize.c check_sidegap.c; do clang -arch x86_64 -mmacosx-version-min=10.9 -framework Foundation -framework IOKit \
   -framework CoreFoundation -msse4.1 -Wl,-no_pie ../../prep/aarchx/$t -o /tmp/$t.x && ./ocerz -native /tmp/$t.x; done   # ran=11, nopie ok, packmul ok 48000, l0loop ok, builtins ok, ssemisc ok 90000, dlsym deps ok, dlsym ondemand ok, cabs ok 5.0, cfuuid ok, printf_l ok, mmx ok 2dab7468d93168e0 (same as -no-jit), shiftcl ok ea85a0352a21c4f6, stacksize ok, sidegap ok 3300000
@@ -88,6 +95,19 @@ After editing `vendor/AArchX`, regenerate the committed patch (it must stay byte
 ```sh
 cd vendor/AArchX && git add -N . && git diff -- . ':!runtime' ':!tests/unit/bin' ':!ocerz' > ../../prep/aarchx/macshack.patch; git reset -q
 ```
+
+For x86_64 guest frameworks, the patch resolves a translated class to its owning framework,
+so Adobe AIR finds its localized nibs. The guest implementation of `sigignore` also handles
+the published API database's older stub. Alignment recovery uses the access width, including
+on hosts that fault within a 16-byte region. Run `prep/aarchx/check_framework.sh` from the repo
+root with a built translator and its runtime. An optional argument names a separate AArchX directory.
+This test uses a generated framework, guest signal checks and 192 memory operations in each of two modes.
+
+Adobe AIR links the legacy macOS AGL framework without using its symbols. On iOS the shared cache
+has no entry for AGL. During native-mode `dlopen`, the patch allows the exact versioned system AGL
+load command to proceed to binding. A required AGL import still fails, even with
+`OCERZ_STUB_MISSING=1`. The framework probe checks this, an unrelated missing library and the
+`OCERZ_NO_HOST_ONLY_DEP=1` opt-out. Use `--shack-env=OCERZ_DLPATH=1` to trace dependency errors.
 
 Other MacShack tools here:
 

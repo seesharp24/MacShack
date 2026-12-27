@@ -3082,7 +3082,7 @@ index 2ae0fc36..fe6dd475 100644
      { "___error", sp___error },
      { "_printf", sp_printf }, { "_vprintf", sp_vprintf }, { "_fprintf", sp_fprintf }, { "_vfprintf", sp_vfprintf },
 diff --git a/src/mem.c b/src/mem.c
-index 7c84cb1f..4d81f69d 100644
+index 7c84cb1f..b914bde7 100644
 --- a/src/mem.c
 +++ b/src/mem.c
 @@ -110,7 +110,7 @@
@@ -3094,6 +3094,35 @@ index 7c84cb1f..4d81f69d 100644
  
  #define OCERZ_GUEST_PAGE OCERZ_GUEST_PAGE_SIZE
  #define OCERZ_HOST_PAGE  OCERZ_HOST_PAGE_SIZE
+@@ -2017,19 +2017,22 @@ int ocerz_map_claim_fixed(uint64_t gaddr, uint64_t len, int prot)
+     uint64_t lo, hi;
+     if (!guest_range(gaddr, len, &lo, &hi))
+         return OCERZ_ENOMEM;
+-    uint64_t guard_hi;
+-    if (!allocation_guard_end(hi, &guard_hi))
++    /* MacShack: A fixed Mach allocation can refill part of a split mapping.
++     * AIR deallocates and reclaims 4 KB heap pages beside live data or the
++     * original guard. Only claim the requested slots. install_mapping_locked
++     * still rejects overlap with either live data or an existing guard. */
++    if (lo < alloc_floor || hi > ocerz_arena_hi)
+         return OCERZ_ENOMEM;
+     map_lock_acquire();
+-    MemRegion *r = region_for_range(round_down(lo), guard_hi);
+-    if (!r || lo < alloc_floor || guard_hi > ocerz_arena_hi) {
++    MemRegion *r = region_for_range(round_down(lo), round_up(hi));
++    if (!r) {
+         map_lock_release();
+         return OCERZ_ENOMEM;
+     }
+-    int rc = install_mapping_locked(r, lo, hi, guard_hi, prot, 0,
++    int rc = install_mapping_locked(r, lo, hi, hi, prot, 0,
+                                     lo, hi, NULL);
+     if (rc == OCERZ_OK && lo == bump_next)
+-        bump_next = guard_hi;
++        bump_next = round_up(hi);
+     map_lock_release();
+     return rc;
+ }
 diff --git a/src/objcbridge.c b/src/objcbridge.c
 index ec1cac10..7e05dca7 100644
 --- a/src/objcbridge.c
