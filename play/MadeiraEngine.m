@@ -8,6 +8,7 @@
 #import <os/proc.h>
 #import <os/lock.h>
 #import <stdatomic.h>
+#import <sys/stat.h>
 #import "ShackJIT.h"
 #import "EngineBundle.h"
 #import "ShackPlay.h"
@@ -477,6 +478,10 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer, void (^pr
     NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0];
     NSString *prefix = request[@"prefix"] ?: [docs stringByAppendingPathComponent:@"wine"];   // a Steam game's own, or Play's
     [NSFileManager.defaultManager createDirectoryAtPath:prefix.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+    // Madeira creates its sparse file in Play's temporary directory during Wine startup.
+    // Report disk use separately from the requested size. Ignore files from older launches.
+    NSString *swapPath = request[@"swapMB"] ? [NSTemporaryDirectory() stringByAppendingPathComponent:@"madeira-swap.bin"] : nil;
+    NSDate *swapStart = swapPath ? NSDate.date : nil;
     static dispatch_source_t status;   // Documents/engine-status.txt every 2 s: devicectl copies only the first 10 MB
     status = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0));
     dispatch_source_set_timer(status, DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC, NSEC_PER_SEC / 4);   // of a long engine log
@@ -485,6 +490,14 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer, void (^pr
         task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&vi, &n);
         NSString *line = [NSString stringWithFormat:@"%@ presents %llu footprint %llu MB limit %llu MB\n", NSDate.date, presents(),
                           vi.phys_footprint >> 20, (vi.phys_footprint + os_proc_available_memory()) >> 20];
+        if (swapPath) {
+            struct stat st;
+            BOOL fresh = !lstat(swapPath.fileSystemRepresentation, &st) && S_ISREG(st.st_mode) &&
+                st.st_birthtimespec.tv_sec + st.st_birthtimespec.tv_nsec / 1e9 >= swapStart.timeIntervalSince1970;
+            line = fresh ? [line stringByAppendingFormat:@"Windows swap file %lld MB, allocated %lld MB\n",
+                            (long long)st.st_size >> 20, (long long)st.st_blocks >> 11]
+                         : [line stringByAppendingString:@"Windows swap file not observed yet\n"];
+        }
         [line writeToFile:[docs stringByAppendingPathComponent:@"engine-status.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
     });
     dispatch_resume(status);

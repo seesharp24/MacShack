@@ -684,6 +684,8 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     if (request[@"game"]) {
         ShackPlayApplyOptions(query[@"options"], request, compat.length ? [compat stringByAppendingPathComponent:@"macshack-game.cfg"] : nil, setOption);
         if (query[@"options"].length) note(@"settings: %@", query[@"options"]);
+        if (request[@"swapMB"]) note(@"Windows swap requested: %@ MB, blocks of 1 MB or larger", request[@"swapMB"]);
+        if (request[@"swapSkipped"]) note(@"Windows swap off: %@", request[@"swapSkipped"]);
     } else if (query[@"options"].length) {   // a test run's settings (--play-options): the same tokens, no per-game file
         ShackPlayApplyOptions(query[@"options"], request, nil, setOption);
         note(@"settings: %@", query[@"options"]);

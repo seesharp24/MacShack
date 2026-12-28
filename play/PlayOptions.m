@@ -3,9 +3,14 @@
 
 CGSize ShackPlayDefaultScreen(CGSize p) { return ShackPlayScreenAt(p, 1280 * 720); }
 
+BOOL ShackPlaySwapFits(NSUInteger megabytes, uint64_t freeBytes) {
+    return (megabytes == 1024 || megabytes == 2048 || megabytes == 4096) && (freeBytes >> 20) >= megabytes + 1024;
+}
+
 void ShackPlayApplyOptions(NSString *tokens, NSMutableDictionary *request, NSString *configPath,
                            void (*set)(const char *, const char *)) {
     NSMutableArray<NSString *> *config = [NSMutableArray array], *dxmt = [NSMutableArray array];
+    NSUInteger swapMB = 0;
     NSDictionary<NSString *, NSNumber *> *fps = @{@"60": @1, @"max": @0, @"uncapped": @2, @"30": @3, @"40": @4};
     for (NSString *token in [tokens ?: @"" componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]) {
         NSRange eq = [token rangeOfString:@"="];
@@ -25,6 +30,8 @@ void ShackPlayApplyOptions(NSString *tokens, NSMutableDictionary *request, NSStr
             if ([value isEqualToString:@"1"]) set("MTL_HUD_ENABLED", "1");
         } else if ([name isEqualToString:@"MACSHACK_INPUT"]) {   // off: no hardware keyboard or mouse (to tell their effect apart)
             if ([value isEqualToString:@"off"]) request[@"input"] = @"off";
+        } else if ([name isEqualToString:@"MACSHACK_SWAP_MB"]) {
+            if ([@[@"0", @"1024", @"2048", @"4096"] containsObject:value]) swapMB = value.integerValue;
         } else if ([name isEqualToString:@"MACSHACK_SYNC"]) {   // Madeira's Settings > Sync engine, for this game
             if ([value isEqualToString:@"madsync"]) [config addObject:@"inproc-sync = 1"];
             else if ([value isEqualToString:@"wine"]) set("MADEIRA_FASTSYNC", "0");   // its per-game "Fast synchronization" off
@@ -47,7 +54,20 @@ void ShackPlayApplyOptions(NSString *tokens, NSMutableDictionary *request, NSStr
     }
     if (dxmt.count) set("DXMT_CONFIG", [dxmt componentsJoinedByString:@";"].UTF8String);
     if (!configPath) return;
+    if (swapMB) {
+        NSDictionary *disk = [NSFileManager.defaultManager attributesOfFileSystemForPath:NSTemporaryDirectory() error:NULL];
+        if (ShackPlaySwapFits(swapMB, [disk[NSFileSystemFreeSize] unsignedLongLongValue])) {
+            // Madeira 0.2.0's WineProcessBridge creates the temporary file. A 1 MiB
+            // floor selects "blocks", which caps file offsets at the requested size.
+            [config addObject:[NSString stringWithFormat:@"swap-mb = %lu", (unsigned long)swapMB]];
+            [config addObject:@"swap-min-kb = 1024"];
+        } else {
+            request[@"swapSkipped"] = @"insufficient free space for Windows swap";
+        }
+    }
     if (!config.count) { [NSFileManager.defaultManager removeItemAtPath:configPath error:nil]; return; }
-    if ([[[config componentsJoinedByString:@"\n"] stringByAppendingString:@"\n"] writeToFile:configPath atomically:YES encoding:NSUTF8StringEncoding error:nil])
+    if ([[[config componentsJoinedByString:@"\n"] stringByAppendingString:@"\n"] writeToFile:configPath atomically:YES encoding:NSUTF8StringEncoding error:nil]) {
         set("MADEIRA_CFG_GAME", configPath.fileSystemRepresentation);
+        if (swapMB && !request[@"swapSkipped"]) request[@"swapMB"] = @(swapMB);
+    } else if (swapMB) request[@"swapSkipped"] = @"could not save Windows swap settings";
 }

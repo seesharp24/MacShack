@@ -7,12 +7,16 @@ NS_ASSUME_NONNULL_BEGIN
 // both sides multiples of 8 (the rule Madeira 0.2.0's app uses). `screenPoints`: the screen's size in points, either way up.
 CGSize ShackPlayDefaultScreen(CGSize screenPoints);
 
+// Windows only. Keep at least 1 GiB free above the selected temporary file size.
+BOOL ShackPlaySwapFits(NSUInteger megabytes, uint64_t freeBytes);
+
 // A Steam game's settings: the KEY=VALUE tokens of its launch options (NotProton's store; Properties > Compatibility
 // writes them, host/steam-compat-panel.js), space-separated, as MacShack lifted them from the tool's arguments.
 // MacShack's own become the engine request: MACSHACK_SCREEN=WxH -> screen, MACSHACK_SCALING=fill|stretch -> scaling,
 // MACSHACK_FPS=30|40|60|max|uncapped -> fpsMode (Madeira's 3, 4, 1, 0, 2). MACSHACK_SYNC=
 // madsync|wine, MACSHACK_BIGRESERVE=1 and MACSHACK_NVIDIA=1 become what Madeira's app sets for the same switches: lines
 // in a per-game madeira.cfg at `configPath` (named in MADEIRA_CFG_GAME; removed when there are none) and environment.
+// MACSHACK_SWAP_MB=1024|2048|4096 opts in to Madeira's file-backed Windows memory for this launch.
 // Every other token is the engine's own variable, handed to `set` as it is. A value MacShack does not know is ignored.
 void ShackPlayApplyOptions(NSString *_Nullable tokens, NSMutableDictionary *request, NSString *_Nullable configPath,
                            void (*set)(const char *name, const char *value));

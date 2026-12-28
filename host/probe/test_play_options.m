@@ -22,7 +22,7 @@ int main(void) {
     CHECK(CGSizeEqualToSize(ShackPlayDefaultScreen(CGSizeMake(1032, 1376)), CGSizeMake(1112, 832)));   // held upright
     CHECK(CGSizeEqualToSize(ShackPlayDefaultScreen(CGSizeMake(874, 402)), CGSizeMake(1408, 648)));     // the old fixed size
 
-    NSString *config = [NSTemporaryDirectory() stringByAppendingPathComponent:@"macshack-game-test.cfg"];
+    NSString *config = [NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
     NSDictionary *r = apply(@"MACSHACK_SCREEN=1280x720 MACSHACK_SCALING=fill MACSHACK_FPS=max MTL_HUD_ENABLED=1 MADEIRA_FEX_AVX=1", config);
     CHECK([r[@"screen"] isEqual:@"1280x720"] && [r[@"scaling"] isEqual:@"fill"] && [r[@"fpsMode"] isEqual:@0] && !r[@"hud"]);
     CHECK([gEnv isEqual:(@{@"MADEIRA_FEX_AVX": @"1", @"MTL_HUD_ENABLED": @"1"})]);
@@ -44,6 +44,26 @@ int main(void) {
 
     apply(@"MACSHACK_SYNC=wine", config);   // the settings went back: last run's file goes
     CHECK([gEnv isEqual:@{@"MADEIRA_FASTSYNC": @"0"}] && ![NSFileManager.defaultManager fileExistsAtPath:config]);
+
+    CHECK(ShackPlaySwapFits(4096, 5120ull << 20));
+    CHECK(!ShackPlaySwapFits(4096, (5120ull << 20) - 1));
+    CHECK(!ShackPlaySwapFits(1024, 0) && !ShackPlaySwapFits(8192, UINT64_MAX));
+    r = apply(@"MACSHACK_SWAP_MB=4096x MACSHACK_SWAP_MB=8192 MACSHACK_SWAP_MB=-1", config);
+    CHECK(!r.count && !gEnv.count && ![NSFileManager.defaultManager fileExistsAtPath:config]);
+    for (NSNumber *cap in @[@1024, @2048, @4096]) {
+        r = apply([NSString stringWithFormat:@"MACSHACK_SYNC=madsync MACSHACK_SWAP_MB=%@", cap], config);
+        written = [NSString stringWithContentsOfFile:config encoding:NSUTF8StringEncoding error:NULL];
+        if (r[@"swapSkipped"]) {
+            CHECK(!r[@"swapMB"] && [written isEqual:@"inproc-sync = 1\n"]);
+        } else {
+            CHECK([r[@"swapMB"] isEqual:cap] && [gEnv[@"MADEIRA_CFG_GAME"] isEqual:config]);
+            CHECK(([written isEqual:[NSString stringWithFormat:@"inproc-sync = 1\nswap-mb = %@\nswap-min-kb = 1024\n", cap]]));
+        }
+    }
+    r = apply(@"MACSHACK_SWAP_MB=4096 MACSHACK_SWAP_MB=0", config);
+    CHECK(!r.count && !gEnv.count && ![NSFileManager.defaultManager fileExistsAtPath:config]);
+    r = apply(@"MACSHACK_SWAP_MB=1024", [config stringByAppendingPathComponent:@"missing/game.cfg"]);
+    CHECK(r[@"swapSkipped"] && !r[@"swapMB"] && !gEnv.count);
 
     if (!gFailed) printf("play options ok\n");
     return gFailed;

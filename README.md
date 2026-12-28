@@ -258,6 +258,14 @@ game in Steam, under **Properties > Compatibility > Force the use of a specific 
   The kit carries Apple's files as Apple publishes them; your device converts them for iOS (their platform and links,
   as MacShack does for Mac games) and signs them. Apple's license allows this for non-commercial use only.
 
+**Windows memory on Play 21 or later.** If a game exits near its memory limit, try
+`MACSHACK_SWAP_MB=4096` in Steam's **Properties → General → Launch Options** for that game.
+Enter options separated by spaces, without `%command%`. This lets Madeira use temporary storage for eligible
+Windows allocations of at least 1 MiB. Choose 1024, 2048 or 4096 MiB and leave at least 1 GiB free
+beyond that size. Storage access can slow loading. Remove the token to turn it off at the next launch.
+The [Windows log](docs/compat-playbook.md#recover-a-windows-log-after-play-exits) shows the request
+and the observed file size. The iPad's memory limit stays the same.
+
 **Remove Windows games** on the same screen deletes the Windows parts (about 400 MB) and turns Steam back to stock at
 its next start. Installed Windows games are kept, so they come back if you set up again, unless you choose to delete
 them too.
