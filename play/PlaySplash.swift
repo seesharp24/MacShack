@@ -1,11 +1,12 @@
 import SwiftUI
 import UIKit
 
-// Mac games in Play use a four-finger tap across both gameplay windows.
+// Both game types use the same menu gesture. Only Mac bundles supply an icon.
 struct SplashView: View {
-    let game: URL
+    let game: URL?
     let name: String
     var status = ""   // under the spinner; empty: "Starting <name>…"
+    var reveal: (() -> Void)?
     @State private var art: UIImage?
     @State private var tip = 0
 
@@ -17,14 +18,28 @@ struct SplashView: View {
         "Connect a controller in Settings → Bluetooth before you start.",
         "Hold a game in Local Games to set its frame cap or prepare it again.",
     ]
+    private var hintsForGame: [String] {
+        game == nil ? [
+            Self.tips[0],
+            "Use Show Controller in the menu to bring the buttons back.",
+            "Your controller choice carries over to Mac games.",
+            "Use the game’s own menu to save and quit.",
+            Self.tips[3], Self.tips[4],
+        ] : Self.tips
+    }
 
     private var header: some View {
         HStack(spacing: 14) {
             if let art {
                 Image(uiImage: art).resizable().scaledToFill().frame(width: 64, height: 64)
                     .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+            } else if game == nil {
+                Image(systemName: "gamecontroller.fill").font(.title)
+                    .frame(width: 60, height: 60)
+                    .glassEffect(.regular, in: .rect(cornerRadius: 15))
+                    .accessibilityHidden(true)
             }
-            Text(name).font(.title.bold())
+            Text(name).font(.title.bold()).lineLimit(2).minimumScaleFactor(0.72)
         }
     }
     private var hints: some View {
@@ -39,7 +54,7 @@ struct SplashView: View {
         }
     }
     private var tipView: some View {
-        Label(Self.tips[tip], systemImage: "lightbulb.fill")
+        Label(hintsForGame[tip], systemImage: "lightbulb.fill")
             .font(.footnote).padding(.horizontal, 16).padding(.vertical, 12)
             .glassEffect(.regular, in: .capsule)
             .contentTransition(.opacity)
@@ -50,6 +65,9 @@ struct SplashView: View {
             Color.black.ignoresSafeArea()
             if let art {
                 Image(uiImage: art).resizable().scaledToFill().blur(radius: 40).opacity(0.55).ignoresSafeArea()
+            } else if game == nil {
+                LinearGradient(colors: [.indigo.opacity(0.7), .teal.opacity(0.45)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea()
             }
             LinearGradient(colors: [.black.opacity(0.15), .black.opacity(0.85)], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
@@ -57,7 +75,13 @@ struct SplashView: View {
             // pushed off the top of a 440 pt tall screen.
             HStack(spacing: 36) {
                 DeviceDiagram().frame(width: 180, height: 180).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 14) { header; hints; statusRow; tipView }
+                VStack(alignment: .leading, spacing: 14) {
+                    header
+                    hints
+                    statusRow
+                    tipView
+                    if let reveal { Button("Show Game", action: reveal).buttonStyle(.glass) }
+                }
                     .frame(maxWidth: 420, alignment: .leading)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -65,12 +89,12 @@ struct SplashView: View {
             .foregroundStyle(.white)
         }
         .task {
-            art = await Artwork.icon(forApp: game)
+            if let game { art = await Artwork.icon(forApp: game) }
         }
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(5))
-                withAnimation(.easeInOut(duration: 0.4)) { tip = (tip + 1) % Self.tips.count }
+                withAnimation(.easeInOut(duration: 0.4)) { tip = (tip + 1) % hintsForGame.count }
             }
         }
     }

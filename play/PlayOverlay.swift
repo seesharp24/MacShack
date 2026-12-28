@@ -3,44 +3,22 @@ import SwiftUI
 import UIKit
 
 // PlayMenuGesture opens the panel with a four-finger tap across the game and controller windows.
-// MacShack keeps the frame cap for this game when it ends.
-@Observable
-@MainActor
-final class PlayOverlayModel {
-    var name = ""
-    var showPanel = false
-    var cap = 0
-    var quitting = false
-    var controllerWanted = !UserDefaults.standard.bool(forKey: "touchControlsHidden")
-    var physicalPad = false
-    var splashApp: URL?    // MacShack's launch splash, over the game until it has drawn for a moment
-    var splashShownAt = Date.now
-    var message: String?   // the splash's status line: JIT, or why the game did not start
-    var controllerShown: Bool { controllerWanted && !physicalPad && !showPanel && splashApp == nil }
-
-    func openPanel() { cap = Int(PlayFrameCap()); showPanel = true; NSLog("[MacShack Play] menu: cap %d, choices %@", cap, capChoices.description) }
+extension PlayOverlayModel {
+    func openPanel() {
+        if !windows { cap = Int(PlayFrameCap()) }
+        showPanel = true
+    }
     // As MacShack's panel; 120 Hz: 60, 40, 30, uncapped.
     var capChoices: [Int] { let hz = UIScreen.main.maximumFramesPerSecond; return [hz / 2, hz / 3, hz / 4, 0] }
     func setCap(_ fps: Int) { cap = fps; PlaySetFrameCap(Int32(fps)) }
     func quit() { quitting = true; PlayRequestGameQuit() }
-    // The game drew its first frame: the splash stays 6 s in all and 2.5 s past this, then fades (as MacShack's).
-    func firstFrame() {
-        guard splashApp != nil else { return }
-        let wait = max(2.5, 6 - Date.now.timeIntervalSince(splashShownAt))
-        Task {
-            try? await Task.sleep(for: .seconds(wait))
-            splashApp = nil
-        }
-    }
     func toggleController() {
-        controllerWanted.toggle()
-        UserDefaults.standard.set(!controllerWanted, forKey: "touchControlsHidden")
-        showPanel = false
+        changeControllerPreference()
         updatePads()
     }
     func updatePads() {
         physicalPad = GCController.controllers().contains { $0.extendedGamepad != nil && String(describing: type(of: $0)) != "ShackTouchPadController" }
-        ShackTouchPadSetConnected(controllerWanted && !physicalPad)
+        ShackTouchPadSetConnected(controllerConnected)
     }
 }
 
@@ -49,7 +27,7 @@ private final class PlayPassthroughWindow: UIWindow {
     let pad = TouchControlsView()
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         guard let model else { return nil }
-        if model.showPanel || model.splashApp != nil { return super.hitTest(point, with: event) }
+        if model.showPanel || model.loading { return super.hitTest(point, with: event) }
         // During gameplay only visible controls take touches. Both edges belong to the game.
         if !pad.isHidden, pad.point(inside: convert(point, to: pad), with: event) { return pad }
         return nil
@@ -87,21 +65,27 @@ struct PlayOverlayView: View {
                             ProgressView()
                         } else {
                             HStack(spacing: 12) {
-                                Button { model.showPanel = false; PlayToggleKeyboard() } label: { Label("Keyboard", systemImage: "keyboard") }
-                                    .buttonStyle(.glass)
+                                if !model.windows {
+                                    Button { model.showPanel = false; PlayToggleKeyboard() } label: { Label("Keyboard", systemImage: "keyboard") }
+                                        .buttonStyle(.glass)
+                                }
                                 Button { model.toggleController() } label: {
-                                    Label(model.controllerWanted ? "Hide Controller" : "Controller", systemImage: "gamecontroller")
+                                    Label(model.controllerWanted ? "Hide Controller" : "Show Controller", systemImage: "gamecontroller")
                                 }.buttonStyle(.glass)
-                                Button(role: .destructive) { model.quit() } label: { Label("Quit", systemImage: "xmark.circle") }
-                                    .buttonStyle(.glassProminent)
+                                if !model.windows {
+                                    Button(role: .destructive) { model.quit() } label: { Label("Quit", systemImage: "xmark.circle") }
+                                        .buttonStyle(.glassProminent)
+                                }
                             }
-                            HStack(spacing: 8) {   // every choice at once, as plain buttons (a menu never set one: 12-08)
-                                ForEach(model.capChoices, id: \.self) { fps in
-                                    let label = fps == 0 ? "Uncapped" : "\(fps) fps"
-                                    if fps == model.cap {
-                                        Button(label) { model.setCap(fps) }.buttonStyle(.glassProminent)
-                                    } else {
-                                        Button(label) { model.setCap(fps) }.buttonStyle(.glass)
+                            if !model.windows {
+                                HStack(spacing: 8) {   // every choice at once, as plain buttons (a menu never set one: 12-08)
+                                    ForEach(model.capChoices, id: \.self) { fps in
+                                        let label = fps == 0 ? "Uncapped" : "\(fps) fps"
+                                        if fps == model.cap {
+                                            Button(label) { model.setCap(fps) }.buttonStyle(.glassProminent)
+                                        } else {
+                                            Button(label) { model.setCap(fps) }.buttonStyle(.glass)
+                                        }
                                     }
                                 }
                             }
@@ -112,25 +96,38 @@ struct PlayOverlayView: View {
                     .glassEffect(.regular, in: .rect(cornerRadius: 28))
                 }
             }
-            if let app = model.splashApp { SplashView(game: app, name: model.name, status: model.message ?? "").transition(.opacity) }
+            if model.loading {
+                SplashView(game: model.app, name: model.name, status: model.message ?? "",
+                           reveal: model.canReveal ? { model.reveal() } : nil)
+                    .transition(.opacity)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea()
-        .animation(.easeInOut(duration: 0.5), value: model.splashApp)
+        .animation(.easeInOut(duration: 0.5), value: model.loading)
     }
 }
 
 @objc final class PlayOverlay: NSObject {
     @MainActor private static var window: UIWindow?
     @MainActor private static var model: PlayOverlayModel?
-    // Over the game's window (the AppKit shim fills Play's own), for the whole run; before the game looks for pads.
     @MainActor @objc static func show(name: String, app: String) {
-        guard window == nil, let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return }
-        let model = PlayOverlayModel()
-        model.name = name
-        model.splashApp = URL(fileURLWithPath: app)
+        guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return }
+        install(PlayOverlayModel(name: name, app: URL(fileURLWithPath: app)),
+                scene: scene, gameWindow: scene.windows.first ?? scene.keyWindow)
+    }
+
+    @MainActor @objc static func showWindows(name: String, window: UIWindow) {
+        guard let scene = window.windowScene else { return }
+        let model = PlayOverlayModel(name: name, app: nil)
+        model.message = "Preparing Windows…"
+        model.panelChanged = { ShackPlayInputSetMenuOpen($0) }
+        install(model, scene: scene, gameWindow: window)
+    }
+
+    @MainActor private static func install(_ model: PlayOverlayModel, scene: UIWindowScene, gameWindow: UIWindow?) {
+        guard window == nil else { return }
         Self.model = model
-        let gameWindow = scene.windows.first ?? scene.keyWindow
         let w = PlayPassthroughWindow(windowScene: scene)
         w.model = model
         w.windowLevel = .normal + 1
@@ -151,6 +148,7 @@ struct PlayOverlayView: View {
             MainActor.assumeIsolated { model.firstFrame() }
         }
     }
+    @MainActor @objc static func windowsStarted() { model?.windowsStarted() }
     // The splash's status line (JIT), or why the game did not start; nil: "Starting <name>…".
     @MainActor @objc static func setMessage(_ text: String?) { model?.message = text }
     // The game's main was called: if it never draws through Metal, the splash still goes 45 s later.

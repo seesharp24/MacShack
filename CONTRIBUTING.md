@@ -101,7 +101,7 @@ or iOS kills dyld on a cached invalid page.
 
 | Check | Command |
 |---|---|
-| Four-finger taps split between windows and rejected gestures | `host/probe/menu/check.sh` |
+| Four-finger taps across windows, rejected gestures, launch overlay and shared controller preference | `host/probe/menu/check.sh` |
 | On-screen controller touch mapping (simulator) | header of `host/probe/test_touch_controls.swift` |
 | On-screen controller pad (Mac; also `xcrun simctl spawn booted` for iOS) | `clang -fobjc-arc host/ShackTouchPad.m host/probe/test_touch_pad.m -framework GameController -framework Foundation -o /tmp/t && /tmp/t` |
 | Virtual HID gamepad, all three pad identities | `clang -fobjc-arc -DSHACK_HID_TEST shims/IOKit/ShackHID.m host/probe/test_shack_hid.m -framework Foundation -framework GameController -o /tmp/t && /tmp/t && SHACK_HID_PAD=xbox2016 /tmp/t && SHACK_HID_PAD=xbox360 /tmp/t` |

@@ -62,3 +62,55 @@ seq = held
 _ = seq.change(points([3]), at: 0.11, lifting: true)
 reject(seq.begin(points([5]), at: 0.12))
 print("PASS: \(success) four-finger taps, \(rejected) rejected partial, slow, extra-finger and movement cases.")
+
+@MainActor func checkOverlay() {
+    let suite = "play.overlay.tests." + UUID().uuidString
+    let settings = UserDefaults(suiteName: suite)!
+    defer { settings.removePersistentDomain(forName: suite) }
+    let windows = PlayOverlayModel(name: "Test", app: nil, defaults: settings)
+    precondition(windows.windows && windows.loading && !windows.menuAvailable)
+    precondition(windows.controllerConnected && !windows.controllerShown)
+    windows.reveal()
+    precondition(windows.loading && !windows.canReveal)
+    windows.message = "Preparing"
+    windows.windowsStarted()
+    precondition(windows.loading && windows.canReveal && windows.message == nil)
+    windows.firstFrame()
+    precondition(windows.menuAvailable && windows.controllerShown)
+    var events: [Bool] = []
+    windows.panelChanged = { events.append($0) }
+    windows.showPanel = true
+    precondition(!windows.menuAvailable && !windows.controllerShown && windows.controllerConnected)
+    windows.changeControllerPreference()
+    precondition(events == [true, false] && !windows.controllerConnected && windows.menuAvailable)
+    windows.physicalPad = true
+    windows.physicalPad = false
+    precondition(!windows.controllerShown)
+
+    let mac = PlayOverlayModel(name: "Test", app: URL(fileURLWithPath: "/Test.app"), defaults: settings)
+    mac.windowsStarted()
+    mac.reveal()
+    precondition(!mac.windows && !mac.canReveal && mac.loading && !mac.controllerWanted)
+    mac.loading = false
+    mac.showPanel = true
+    mac.changeControllerPreference()
+    precondition(mac.menuAvailable && mac.controllerShown)
+
+    let again = PlayOverlayModel(name: "Next", app: nil, defaults: settings)
+    again.windowsStarted()
+    again.reveal()
+    precondition(again.menuAvailable && again.controllerShown)
+    again.physicalPad = true
+    precondition(!again.controllerConnected && !again.controllerShown && again.controllerWanted)
+    again.physicalPad = false
+    precondition(again.controllerShown)
+    again.showPanel = true
+    again.firstFrame()
+    precondition(again.showPanel && !again.controllerShown)
+    let early = PlayOverlayModel(name: "Fast", app: nil, defaults: settings)
+    early.firstFrame()
+    early.windowsStarted()
+    precondition(early.menuAvailable && !early.loading && !early.canReveal)
+    print("PASS: Windows first frame, manual reveal, shared Mac/Windows preference, panel and physical controller.")
+}
+MainActor.assumeIsolated { checkOverlay() }

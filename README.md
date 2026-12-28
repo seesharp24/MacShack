@@ -23,6 +23,11 @@ The tap works with controls hidden and across the game and controller windows. T
 Starting with Play 19, only the four-finger tap opens the in-game menu. You can tap, hold or drag along either
 edge in the game. In Steam Big Picture, the edge hold still opens the launcher menu.
 
+Play 23 brings the same loading screen and controller menu to Windows games. Play remembers
+**Hide Controller** or **Show Controller** across both Mac and Windows games. A physical gamepad
+temporarily hides the on-screen controls. The Mac keyboard, frame cap and Quit actions apply
+only to Mac games. For Windows, use the game's own menu to save and quit.
+
 ## Loopback Assist
 
 This fork adds support for the standard WireGuard Loopback profile to MacShack’s JIT extension.
@@ -246,8 +251,12 @@ installed.
 A Windows game's settings are in Steam, as on a Mac with NotProton: the game's **Properties > Compatibility** has
 MacShack Play's section (resolution and scaling, frame rate limit, MetalFX upscaling, the Metal HUD, and the engine's
 compatibility switches, each with a note on what it does). They are kept in the game's launch options. With nothing
-chosen a game gets a size that fills this screen. A hardware keyboard, mouse or trackpad reaches the game as itself,
-not as a controller, and the on-screen controller hides while one is in use.
+chosen a game gets a size that fills this screen. A hardware keyboard, mouse or trackpad reaches the game
+directly. Touching the screen or moving the pointer leaves your controller choice in place.
+
+The splash shows Windows startup progress and fades when the game presents its first Metal frame.
+If you need to see a prompt sooner, tap **Show Game** once the Windows program starts. This dismisses
+the splash and lets loading continue. The splash also clears automatically after two minutes in the program.
 
 **Two engines.** Every Windows game runs on Madeira's Wine and FEX. For Direct3D there are two choices, picked per
 game in Steam, under **Properties > Compatibility > Force the use of a specific Steam Play compatibility tool**:

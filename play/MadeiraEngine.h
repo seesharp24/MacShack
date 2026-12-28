@@ -13,7 +13,9 @@ NS_ASSUME_NONNULL_BEGIN
 // `void (^)(void)`, run once the prefix is seeded and before its Wine server starts). Returns a report when
 // the program exits, after `seconds` of frames, or after 2 min without a frame. Blocks; call off the main thread.
 // Report startup steps while the engine is running so a sudden exit leaves a useful play-run.txt.
-NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer, void (^progress)(NSString *));
+// A nil status tells the overlay the Windows process started and can be revealed.
+typedef void (^MadeiraProgress)(NSString *step, NSString *_Nullable status);
+NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer, MadeiraProgress progress);
 
 // One controller as Windows' XInput sees it (the layout of Madeira's struct winios_gamepad, v0.1.1): XINPUT_GAMEPAD_*
 // button bits, sticks -32767...32767 with +y up, triggers 0...255.

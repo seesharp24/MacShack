@@ -24,10 +24,7 @@ void ShackPlayInputPointerTouch(UITouch *touch, UIEventButtonMask buttons);
 
 // One line for Documents/Logs/play-input.txt (what the program was told: keys, pointer, pads).
 void ShackPlayInputNote(NSString *line);
-// Whether the player is on keyboard and mouse (the last input was a key or the mouse) or on touch (a finger on the
-// picture): posted as ShackPlayHardwareInputChanged when it changes. Main thread.
-extern NSNotificationName const ShackPlayHardwareInputChanged;
-BOOL ShackPlayHardwareInputInUse(void);
-void ShackPlayHardwareInputUsed(BOOL used);
+// Release held keys and mouse buttons while interacting with Play's menu. Main thread.
+void ShackPlayInputSetMenuOpen(BOOL open);
 
 NS_ASSUME_NONNULL_END

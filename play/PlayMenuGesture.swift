@@ -28,8 +28,7 @@ final class PlayMenuGesture: NSObject {
     }
 
     private var available: Bool {
-        guard let model else { return false }
-        return !model.showPanel && !model.quitting && model.splashApp == nil
+        model?.menuAvailable == true
     }
 
     @objc private func interrupted() { finish(open: false) }

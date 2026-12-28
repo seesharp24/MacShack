@@ -7,7 +7,7 @@ enum { kMove = 0x0001, kAbsolute = 0x8000, kWheel = 0x0800, kHWheel = 0x1000 };
 static const unsigned kDown[] = {0x0002, 0x0008, 0x0020}, kUp[] = {0x0004, 0x0010, 0x0040};   // left, right, middle
 
 static __weak UIView *gView;
-static BOOL gActive, gLocked;
+static BOOL gActive, gLocked, gMenuOpen;
 static NSMutableIndexSet *gKeys;      // virtual keys the program was told are down
 static unsigned gButtons;             // bit 0 left, 1 right, 2 middle: as the program was told
 static double gCarryX, gCarryY, gWheelX, gWheelY;
@@ -36,17 +36,6 @@ void ShackPlayInputNote(NSString *line) {
     [file writeData:[[NSString stringWithFormat:@"%@ %@\n", NSDate.date, line] dataUsingEncoding:NSUTF8StringEncoding]];
 }
 
-// A key or the mouse was used (YES), or a finger touched the picture (NO): MacShackPlay.m's on-screen controller
-// leaves while the player is on keyboard and mouse.
-NSNotificationName const ShackPlayHardwareInputChanged = @"ShackPlayHardwareInputChanged";
-static BOOL gHardware;
-BOOL ShackPlayHardwareInputInUse(void) { return gHardware; }
-void ShackPlayHardwareInputUsed(BOOL used) {
-    if (used == gHardware) return;
-    gHardware = used;
-    [NSNotificationCenter.defaultCenter postNotificationName:ShackPlayHardwareInputChanged object:nil];
-}
-
 // Pointer events by kind, noted once a second while there are any.
 static unsigned gAbsolute, gRelative, gWheel;
 static void countNote(void) {
@@ -66,10 +55,24 @@ static void setButtons(unsigned now) {
 }
 
 static void releaseAll(void) {
-    if (gKeys.count) ShackPlayInputNote([NSString stringWithFormat:@"Play left the front: %lu keys released", (unsigned long)gKeys.count]);
+    if (gKeys.count) ShackPlayInputNote([NSString stringWithFormat:@"input paused: %lu keys released", (unsigned long)gKeys.count]);
     [gKeys enumerateIndexesUsingBlock:^(NSUInteger vk, BOOL *stop) { MadeiraEngineKey((int)vk, NO); }];
     [gKeys removeAllIndexes];
     setButtons(0);
+}
+
+void ShackPlayInputSetMenuOpen(BOOL open) {
+    if (!gView) return;   // MACSHACK_INPUT=off
+    gMenuOpen = open;
+    gActive = !open && UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
+    if (open) {
+        releaseAll();
+        gCarryX = gCarryY = gWheelX = gWheelY = 0;
+        if (gLocked) {
+            gLocked = NO;
+            [gView.window.rootViewController setNeedsUpdateOfPrefersPointerLocked];
+        }
+    }
 }
 
 // The pointer's place in the view as the program's screen position: its cursor goes exactly under the iPad's pointer.
@@ -105,7 +108,6 @@ static void attachKeyboard(GCKeyboard *keyboard) {
         if (!vk || (pressed ? !gActive : ![gKeys containsIndex:vk])) return;
         pressed ? [gKeys addIndex:vk] : [gKeys removeIndex:vk];
         MadeiraEngineKey(vk, pressed);
-        ShackPlayHardwareInputUsed(YES);
     };
 }
 
@@ -117,7 +119,6 @@ static void attachMouse(GCMouse *mouse) {
     // Raw movement while the program hides its cursor (gLocked: the pointer is asked to be locked too, so the movement
     // keeps coming at the screen's edges); +y is up, Windows' is down.
     m.mouseMovedHandler = ^(GCMouseInput *input, float dx, float dy) {
-        if (gActive) ShackPlayHardwareInputUsed(YES);
         if (!gActive || !gLocked) return;
         gCarryX += dx; gCarryY -= dy;
         int x = (int)gCarryX, y = (int)gCarryY;
@@ -143,7 +144,6 @@ static void attachMouse(GCMouse *mouse) {
 - (void)hover:(UIHoverGestureRecognizer *)hover {
     // Only while the pointer is over the view: as a hover ends (the pointer locks, leaves) UIKit reports 0,0.
     if (!gActive || (hover.state != UIGestureRecognizerStateBegan && hover.state != UIGestureRecognizerStateChanged)) return;
-    ShackPlayHardwareInputUsed(YES);
     if (!gLocked) moveTo([hover locationInView:gView]);
 }
 - (void)scroll:(UIPanGestureRecognizer *)pan {
@@ -154,7 +154,7 @@ static void attachMouse(GCMouse *mouse) {
 }
 // Whether the program shows a cursor decides who has the pointer; asked a few times a second.
 - (void)tick:(NSTimer *)timer {
-    if (!gActive && UIApplication.sharedApplication.applicationState == UIApplicationStateActive) gActive = YES;   // became active before the observers were added
+    if (!gMenuOpen && !gActive && UIApplication.sharedApplication.applicationState == UIApplicationStateActive) gActive = YES;   // became active before the observers were added
     BOOL lock = gActive && GCMouse.mice.count && !MadeiraEngineCursorShown();
     if (lock == gLocked) {
         // Asked for, not given 1 s later: with the iPad on Windowed Apps, iOS locks the pointer only after the app
@@ -194,7 +194,7 @@ static void attachMouse(GCMouse *mouse) {
     ShackPlayInputNote([NSString stringWithFormat:@"iOS says the pointer is %@ (asked: %@)", state.locked ? @"locked" : @"not locked", gLocked ? @"lock" : @"no lock"]);
 }
 - (void)active:(NSNotification *)n {
-    gActive = [n.name isEqualToString:UIApplicationDidBecomeActiveNotification];
+    gActive = !gMenuOpen && [n.name isEqualToString:UIApplicationDidBecomeActiveNotification];
     if (!gActive) releaseAll();
 }
 @end

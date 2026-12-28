@@ -230,36 +230,27 @@ static void startPads(void) {
     [NSRunLoop.mainRunLoop addTimer:timer forMode:NSRunLoopCommonModes];
 }
 
-// MacShack's on-screen controller over the program while no physical pad is connected (host/TouchControls.swift): its pad
-// is a GCController (host/ShackTouchPad.m), so startPads hands it to the program like any pad. Touches outside the
-// controls stay the program's (mouse). It leaves too while the player is on a keyboard or mouse, and comes back with a
-// finger on the picture (PlayInput.m). Main queue.
-static void showTouchControls(UIView *over) {
-    TouchControlsView *controls = [[TouchControlsView alloc] initWithFrame:over.bounds];
-    controls.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    [over addSubview:controls];
-    // The controls start hidden and their pad unplugged, until a finger is on the picture or 1.5 s pass with no keyboard
-    // or mouse (they showed for a moment at every start, 11-28; GameController reports a keyboard only after this runs).
-    // From then on they behave as below.
-    __block BOOL touched = NO;
-    ShackPlayHardwareInputUsed(YES);
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 1500 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
-        if (!touched && !GCKeyboard.coalescedKeyboard && !GCMouse.mice.count) ShackPlayHardwareInputUsed(NO);   // touch only
-    });
-    void (^update)(NSNotification *) = ^(NSNotification *n) {
-        BOOL physical = [GCController.controllers indexOfObjectPassingTest:^BOOL(GCController *c, NSUInteger i, BOOL *stop) {
-            return c.extendedGamepad && ![NSStringFromClass(c.class) isEqualToString:@"ShackTouchPadController"];
-        }] != NSNotFound;
-        if (!ShackPlayHardwareInputInUse()) touched = YES;
-        // On keyboard and mouse the controls only hide: their pad stays connected, at rest. Unplugging it under a running
-        // game left Megabonk's menu moving down on its own (iPad, 11-13), with nothing else being sent.
-        controls.hidden = physical || ShackPlayHardwareInputInUse();
-        ShackTouchPadSetConnected(!physical && touched);   // posts its own connect: update runs again and changes nothing
-    };
-    for (NSNotificationName name in @[GCControllerDidConnectNotification, GCControllerDidDisconnectNotification, ShackPlayHardwareInputChanged])
-        [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:update];
-    update(nil);
+// D3DMetal presents outside Madeira's counter. Observe only the Windows game
+// surface, never the SwiftUI splash or the controller window above it. Play
+// runs one game per process. Stop registering handlers on the first display.
+static _Atomic bool g_waitingForWindowsFrame;
+@interface ShackPlayLayer : CAMetalLayer
+@end
+@implementation ShackPlayLayer
+- (id<CAMetalDrawable>)nextDrawable {
+    id<CAMetalDrawable> drawable = [super nextDrawable];
+    if (drawable && atomic_load(&g_waitingForWindowsFrame)) {
+        [drawable addPresentedHandler:^(id<MTLDrawable> frame) {
+            if (frame.presentedTime <= 0 || !atomic_exchange(&g_waitingForWindowsFrame, false)) return;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [NSNotificationCenter.defaultCenter postNotificationName:@"ShackGameFirstFrame" object:nil];
+                note(@"Windows: first Metal frame presented");
+            });
+        }];
+    }
+    return drawable;
 }
+@end
 
 @interface ShackPlayView : UIView
 @property (strong) CADisplayLink *link;
@@ -711,8 +702,12 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     if (result) [NSFileManager.defaultManager removeItemAtPath:result error:NULL];
     watchGPUTrace(layer);
     void (^recordSetup)(void) = setup ? watchSetup(query[@"setup"], setup, request[@"prefix"]) : nil;
-    note(@"%@", MadeiraEngineRun(request, layer, ^(NSString *step) {
+    note(@"%@", MadeiraEngineRun(request, layer, ^(NSString *step, NSString *status) {
         note(@"Windows: %@, %@", step, ShackPlayUsage());
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (status) [PlayOverlay setMessage:status];
+            else [PlayOverlay windowsStarted];
+        });
     }));
     clearAmazon(request[@"prefix"]);   // the game's settings out again
     if (recordSetup) recordSetup();
@@ -1134,7 +1129,10 @@ static void start(UIOpenURLContext *context) {   // main queue: one probe or pro
         if (item.value) query[item.name] = item.value;
     if ([mode isEqualToString:@"run"]) {
         g_status.hidden = YES;   // the program has the screen
-        showTouchControls(g_view);
+        NSString *name = query[@"install"].lastPathComponent;
+        if (!name.length) name = query[@"exe"].lastPathComponent.stringByDeletingPathExtension;
+        [PlayOverlay showWindowsWithName:name.length ? name : @"Windows game" window:g_view.window];
+        atomic_store(&g_waitingForWindowsFrame, true);
         dispatch_async(g_queue, ^{ runGame(query); });
     } else if ([mode isEqualToString:@"steam"]) {
         dispatch_async(g_queue, ^{ runSteam(query); });
@@ -1152,7 +1150,7 @@ static void start(UIOpenURLContext *context) {   // main queue: one probe or pro
 }
 
 @implementation ShackPlayView
-+ (Class)layerClass { return CAMetalLayer.class; }
++ (Class)layerClass { return ShackPlayLayer.class; }
 
 // The probe's light GPU load, as a game would be: one clear per frame.
 - (void)startClearing {
@@ -1191,7 +1189,6 @@ static void start(UIOpenURLContext *context) {   // main queue: one probe or pro
 - (void)send:(NSInteger)phase touch:(UITouch *)touch event:(UIEvent *)event {
     // A mouse's or trackpad's click is the mouse (PlayInput.m), never a finger.
     if (touch.type == UITouchTypeIndirectPointer) { ShackPlayInputPointerTouch(touch, event.buttonMask); return; }
-    ShackPlayHardwareInputUsed(NO);   // a finger: the on-screen controller comes back
     CGRect r = self.pictureRect;
     if (!touch || CGRectIsEmpty(r)) return;
     CGPoint p = [touch locationInView:self];
