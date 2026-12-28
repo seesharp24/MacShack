@@ -2,10 +2,8 @@ import GameController
 import SwiftUI
 import UIKit
 
-// MacShack Play's island menu over a Mac game, as MacShack's (host/GameOverlay.swift): a button over the Dynamic
-// Island's spot opens a Liquid Glass panel (Keyboard, Controller, Quit); the on-screen controller shows while no
-// physical pad is connected, and the frame cap (kept for the game by MacShack when it ends). ponytail: resolution stays
-// in MacShack's game tile: it needs a restart anyway.
+// PlayMenuGesture opens the panel with a four-finger tap across the game and controller windows.
+// MacShack keeps the frame cap for this game when it ends.
 @Observable
 @MainActor
 final class PlayOverlayModel {
@@ -15,19 +13,12 @@ final class PlayOverlayModel {
     var quitting = false
     var controllerWanted = !UserDefaults.standard.bool(forKey: "touchControlsHidden")
     var physicalPad = false
-    var islandLeft = true
-    var size = CGSize.zero
-    var islandInset: CGFloat = 62
     var splashApp: URL?    // MacShack's launch splash, over the game until it has drawn for a moment
     var splashShownAt = Date.now
     var message: String?   // the splash's status line: JIT, or why the game did not start
-    var islandRect: CGRect {   // as GameOverlayModel's: the island's spot, sideways, with a margin
-        let width = max(60, islandInset + 6), height: CGFloat = 125 + 50
-        return CGRect(x: islandLeft ? 0 : size.width - width, y: (size.height - height) / 2, width: width, height: height)
-    }
     var controllerShown: Bool { controllerWanted && !physicalPad && !showPanel && splashApp == nil }
 
-    func openPanel() { cap = Int(PlayFrameCap()); showPanel = true; NSLog("[MacShack Play] island menu: cap %d, choices %@", cap, capChoices.description) }
+    func openPanel() { cap = Int(PlayFrameCap()); showPanel = true; NSLog("[MacShack Play] menu: cap %d, choices %@", cap, capChoices.description) }
     // As MacShack's panel; 120 Hz: 60, 40, 30, uncapped.
     var capChoices: [Int] { let hz = UIScreen.main.maximumFramesPerSecond; return [hz / 2, hz / 3, hz / 4, 0] }
     func setCap(_ fps: Int) { cap = fps; PlaySetFrameCap(Int32(fps)) }
@@ -58,9 +49,10 @@ private final class PlayPassthroughWindow: UIWindow {
     let pad = TouchControlsView()
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         guard let model else { return nil }
-        if !pad.isHidden, !model.islandRect.contains(point), pad.point(inside: convert(point, to: pad), with: event) { return pad }
-        guard let hit = super.hitTest(point, with: event) else { return nil }
-        return model.showPanel || model.splashApp != nil || model.islandRect.contains(point) ? hit : nil
+        if model.showPanel || model.splashApp != nil { return super.hitTest(point, with: event) }
+        // During gameplay only visible controls take touches. Both edges belong to the game.
+        if !pad.isHidden, pad.point(inside: convert(point, to: pad), with: event) { return pad }
+        return nil
     }
     func trackPad() {
         guard let model else { return }
@@ -70,19 +62,11 @@ private final class PlayPassthroughWindow: UIWindow {
 }
 
 private final class PlayOverlayController: UIHostingController<PlayOverlayView> {
-    let model: PlayOverlayModel
     init(model: PlayOverlayModel) {
-        self.model = model
         super.init(rootView: PlayOverlayView(model: model))
         view.backgroundColor = .clear
     }
     @MainActor required dynamic init?(coder: NSCoder) { fatalError() }
-    override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
-        model.size = view.bounds.size
-        model.islandLeft = view.window?.windowScene?.effectiveGeometry.interfaceOrientation != .landscapeLeft
-        if let insets = view.window?.safeAreaInsets { model.islandInset = model.islandLeft ? insets.left : insets.right }
-    }
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .landscape }
     override var prefersStatusBarHidden: Bool { true }
     override var prefersHomeIndicatorAutoHidden: Bool { true }
@@ -93,11 +77,6 @@ struct PlayOverlayView: View {
     @Bindable var model: PlayOverlayModel
     var body: some View {
         ZStack {
-            Color.white.opacity(0.001)
-                .frame(width: model.islandRect.width, height: model.islandRect.height)
-                .position(x: model.islandRect.midX, y: model.islandRect.midY)
-                .onTapGesture { model.openPanel() }
-                .onLongPressGesture(minimumDuration: 0.3) { model.openPanel() }
             if model.showPanel {
                 ZStack {
                     Color.black.opacity(0.3).ignoresSafeArea()

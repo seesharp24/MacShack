@@ -79,6 +79,8 @@ Use a consistent team and App Group for MacShack and Play.
 Import the development certificate and RPPairing file in MacShack, connect WireGuard Loopback
 and start the Mac version from Steam Big Picture. MacShack JIT runs Loopback Assist automatically.
 Tap with four fingers in Play, then choose **Hide Controller**. The same gesture brings the menu back.
+With Play 19 or later, check that tapping or holding the middle of either side reaches the game.
+Rotate the device and try again. Only the four-finger tap should open the in-game menu.
 
 For **Slay the Spire 2**, use Play build 7 or later. The [tested public beta](compat-status.md#fork-test-on-ipad)
 used save format 27. If you already play on another device, match its Steam branch before opening a cloud save.

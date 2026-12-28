@@ -20,7 +20,8 @@ games it runs the open-source Heroic Games Launcher the same way.
 
 Tap anywhere with four fingers during a game to open the menu. Choose **Hide Controller** to clear the screen.
 The tap works with controls hidden and across the game and controller windows. The launch screen illustrates the tap.
-The original edge hold still works, including in Steam Big Picture.
+Starting with Play 19, only the four-finger tap opens the in-game menu. You can tap, hold or drag along either
+edge in the game. In Steam Big Picture, the edge hold still opens the launcher menu.
 
 ## Loopback Assist
 

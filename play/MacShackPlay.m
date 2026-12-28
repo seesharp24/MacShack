@@ -875,7 +875,7 @@ static void runCore(NSUInteger seconds) {   // g_queue
 }
 
 // The game is asked to quit as the Mac's Quit does (it saves first); if it has not ended 15 s later Play ends it. Before
-// its main was called (JIT set-up) there is nothing to save: Play ends now. From the island menu's Quit, Steam's Stop,
+// its main was called (JIT set-up) there is nothing to save: Play ends now. From the menu's Quit, Steam's Stop,
 // or --play-mac-seconds; any queue.
 static void askGameToQuit(NSString *why) {
     if (atomic_load(&g_finished) || atomic_exchange(&g_quitAsked, true)) return;
@@ -897,7 +897,7 @@ static void askGameToQuit(NSString *why) {
     });
 }
 void PlayRequestGameQuit(void) {
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ askGameToQuit(@"the island menu's Quit"); });
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ askGameToQuit(@"the menu's Quit"); });
 }
 // No JIT pool, no game: why, on the splash for a moment, then back to MacShack (Steam hears 126). Any queue, once.
 static void jitFailed(NSString *why) {
@@ -913,7 +913,7 @@ int PlayFrameCap(void) { return ShackMetalFrameCap(); }
 // MacShack reads the note when the game ends and keeps it as `fpsCap.<Name>` (ShackPlay.m): Play cannot write its settings.
 void PlaySetFrameCap(int fps) {
     ShackMetalSetFrameCap(fps);
-    note(@"frame cap %d from the island menu", fps);
+    note(@"frame cap %d from the menu", fps);
     [@(fps).stringValue writeToURL:[g_group URLByAppendingPathComponent:@"Launch/fpsCap.txt"] atomically:YES encoding:NSUTF8StringEncoding error:NULL];
 }
 void PlayToggleKeyboard(void) {
@@ -962,7 +962,7 @@ static void runMacGame(NSDictionary<NSString *, NSString *> *query) {   // g_que
     g_group = [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:ShackPlayGroup(g_macshack)];   // before the hello: the splash needs the note
     NSDictionary *launch = g_group ? [NSDictionary dictionaryWithContentsOfURL:[g_group URLByAppendingPathComponent:@"Launch/current.plist"]] : nil;
     copyIn(@"copy-in-home", [g_group.path stringByAppendingPathComponent:@"Home"]);
-    if (launch[@"app"]) dispatch_sync(dispatch_get_main_queue(), ^{   // the splash at once; the island menu and touch
+    if (launch[@"app"]) dispatch_sync(dispatch_get_main_queue(), ^{   // the splash at once; the menu and touch
         [PlayOverlay showWithName:query[@"name"] ?: @"" app:launch[@"app"]];   // controls with it, before the game looks for pads
     });
     note(@"%@", keepRunningWhileLoading());
@@ -1101,7 +1101,7 @@ static void start(UIOpenURLContext *context) {   // main queue: one probe or pro
     } else if ([mode isEqualToString:@"steam"]) {
         dispatch_async(g_queue, ^{ runSteam(query); });
     } else if ([mode isEqualToString:@"mac"]) {
-        g_status.hidden = YES;   // the game's window replaces this view; the island menu's own window brings controls later
+        g_status.hidden = YES;   // the game's window replaces this view; the overlay window brings controls later
         dispatch_async(g_queue, ^{ runMacGame(query); });
     } else if ([mode isEqualToString:@"core"]) {
         NSUInteger seconds = query[@"seconds"].integerValue > 0 ? (NSUInteger)query[@"seconds"].integerValue : 30;
