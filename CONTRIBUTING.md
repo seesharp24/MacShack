@@ -214,6 +214,7 @@ yet released can be tried by copying `windows-kit/build/macshack-windows-kit-<N>
 | MacShack and MacShack Play's Mach bridge | `clang -fobjc-arc -Ihost host/ShackPlayMach.m host/probe/test_play_mach.m -framework Foundation -o /tmp/t && /tmp/t` (expect `play mach ok`) |
 | Steam's popen answers (lsof, ps for Steam's Stop) | `clang shims/SteamClient/SteamProcess.c host/probe/test_steam_process.c -o /tmp/t && /tmp/t` (expect `steam process ok`) |
 | The engine's own folder and executable path in Play | header of `host/probe/test_engine_bundle.m` (expect `engine bundle ok`) |
+| Exporting Windows logs after an interrupted run | header of `host/probe/test_play_windows_log.m` |
 | Madeira's engine has every symbol Play uses | `sh host/probe/test_engine_symbols.sh <Madeira-0.2.0.ipa>` (expect `engine symbols ok`) |
 | A Windows game's default screen and its launch-option settings (`play/PlayOptions.m`) | `clang -fobjc-arc -Iplay -Ihost play/PlayOptions.m host/probe/test_play_options.m -framework Foundation -framework CoreGraphics -o /tmp/t && /tmp/t` (expect `play options ok`) |
 | Steam's Compatibility page shown, with MacShack Play's panel, on the pinned client's script | header of `host/probe/test_steam_web.m` (expect `steam web ok`) |

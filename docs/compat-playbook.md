@@ -30,6 +30,7 @@ code is not.
 | Prepare | `Documents/Logs/preparation.log`, `Library/Guests/<Name>/current.plist` | What the installer did |
 | Steam setup | `Documents/Logs/steam-setup.log` | Download, unpacking and prepare of Valve's Steam client |
 | JIT helper | `Documents/Logs/jit-helper.log` | Built-in JIT extension |
+| Windows game launch | MacShack's `Documents/Logs/play-run.txt` | Steam handoff, JIT and Play's startup progress |
 
 ```sh
 xcrun devicectl device copy from --device <device-id> --domain-type appDataContainer --domain-identifier <bundle-id> \
@@ -40,6 +41,21 @@ pymobiledevice3 crash pull build/crashes                   # crash reports name 
 
 Every 10 s the host logs `mem available … N drawables in 10 s`, and once a minute `pacing cap C: … refreshes on glass …`.
 **No `pacing` line at all means no frame reached the screen.**
+
+### Recover a Windows log after Play exits
+
+Before starting another Windows game, open **MacShack Play** directly and tap
+**Save Windows log…** (Play 20 or later). Save `MacShack-Windows.txt` in Files.
+This also works for logs left by an earlier build after an in-place upgrade.
+The export includes the available parts of Play's launch report, the last engine
+memory sample and up to 256 KiB from the end of Madeira's log. Each section
+shows its file's modification time. If startup failed early, an older section
+may belong to a previous launch. D3DMetal presents frames outside Madeira's
+counter, so zero presents alone does not show that the screen was black.
+
+Play masks known store credentials. Review the file for personal details before
+sharing. Keep the launcher's `play-run.txt` as well. It includes the JIT helper's
+response and whether Play reported a normal exit.
 
 ## Triage: symptom to first look
 

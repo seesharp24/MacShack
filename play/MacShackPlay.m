@@ -6,6 +6,7 @@
 #import "PlayOptions.h"
 #import "PlaySetup.h"
 #import "PlaySteam.h"
+#import "PlayWindowsLog.h"
 #import "ShackGameLaunch.h"
 #import "ShackHome.h"
 #import "ShackHooks.h"
@@ -56,6 +57,7 @@ static mach_port_t g_steamIPC;   // MacShack's Steam ipcserver, for it
 static _Atomic bool g_background;   // Play is not in front (another app, e.g. MacShack for Steam's Stop)
 static UILabel *g_status;   // main queue
 static UIButton *g_home;    // main queue: the way to MacShack's Windows games screen, while no program or probe has started
+static UIButton *g_saveLog;
 static NSString *g_container;    // this app's own container, before anything changes HOME
 static NSString *g_frameworks;   // Play's Frameworks: the shims a Mac game links
 static NSString *g_gamePrefix;   // a Windows game's own prefix, set once before its engine starts: Stop clears its registry
@@ -705,7 +707,9 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     if (result) [NSFileManager.defaultManager removeItemAtPath:result error:NULL];
     watchGPUTrace(layer);
     void (^recordSetup)(void) = setup ? watchSetup(query[@"setup"], setup, request[@"prefix"]) : nil;
-    note(@"%@", MadeiraEngineRun(request, layer));
+    note(@"%@", MadeiraEngineRun(request, layer, ^(NSString *step) {
+        note(@"Windows: %@, %@", step, ShackPlayUsage());
+    }));
     clearAmazon(request[@"prefix"]);   // the game's settings out again
     if (recordSetup) recordSetup();
     if (result) note(@"C:\\%@:\n%@", query[@"result"], [NSString stringWithContentsOfFile:result encoding:NSUTF8StringEncoding error:NULL] ?: @"(not written)");
@@ -735,10 +739,30 @@ static void runSteam(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     backToMacShack();
 }
 
-// The home screen, while no program or probe has started (Play opened by hand, or by MacShack's "Open MacShack Play"):
-// whether Windows games are set up, and a button to MacShack's Windows games screen. Setup lives there: MacShack holds
-// the signing certificate and Steam. Idempotent: the button is made once, the texts are read again each call (on coming
-// back from MacShack after the setup).
+// A failed Windows launch can leave the only engine log inside Play's container.
+// Make a masked copy on demand, leaving the original and all game files in place.
+static void saveWindowsLog(void) {
+    g_saveLog.enabled = NO;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSString *report = PlayWindowsLog([g_container stringByAppendingPathComponent:@"Documents"]);
+        NSURL *file = [NSFileManager.defaultManager.temporaryDirectory URLByAppendingPathComponent:@"MacShack-Windows.txt"];
+        NSError *error = nil;
+        BOOL saved = report.length && [report writeToURL:file atomically:YES encoding:NSUTF8StringEncoding error:&error];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            g_saveLog.enabled = YES;
+            UIViewController *controller = g_saveLog.window.rootViewController;
+            if (g_saveLog.hidden || !controller || controller.presentedViewController) return;
+            if (!saved) {
+                g_status.text = error.localizedDescription ?: @"No Windows log found. Start a Windows game from Steam first.";
+                return;
+            }
+            UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForExportingURLs:@[file] asCopy:YES];
+            [controller presentViewController:picker animated:YES completion:nil];
+        });
+    });
+}
+
+// Opened by hand or from MacShack's Windows games screen. Refresh setup state on return.
 static void showHome(UIView *view) {
     if (g_home.hidden) return;   // a run has the screen (start)
     BOOL ready = [NSFileManager.defaultManager fileExistsAtPath:[MadeiraEngineDirectory().stringByDeletingLastPathComponent stringByAppendingPathComponent:@"setup.json"]];
@@ -753,10 +777,19 @@ static void showHome(UIView *view) {
             [UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil];
         }] forControlEvents:UIControlEventTouchUpInside];
         [view addSubview:g_home];
+        g_saveLog = [UIButton buttonWithType:UIButtonTypeSystem];
+        g_saveLog.autoresizingMask = g_home.autoresizingMask;
+        [g_saveLog setTitle:@"Save Windows log…" forState:UIControlStateNormal];
+        [g_saveLog addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+            saveWindowsLog();
+        }] forControlEvents:UIControlEventTouchUpInside];
+        [view addSubview:g_saveLog];
     }
     [g_home setTitle:ready ? @"Windows games in MacShack" : @"Set up Windows games" forState:UIControlStateNormal];
     [g_home sizeToFit];
-    g_home.center = CGPointMake(CGRectGetMidX(view.bounds), CGRectGetMaxY(view.bounds) - 80);
+    g_home.center = CGPointMake(CGRectGetMidX(view.bounds), CGRectGetMaxY(view.bounds) - 114);
+    [g_saveLog sizeToFit];
+    g_saveLog.center = CGPointMake(CGRectGetMidX(view.bounds), CGRectGetMaxY(view.bounds) - 60);
 }
 
 // What address space a game would get here: one piece of 32/16/8/4 GB (AArchX's arena tries 16, 8, 4) and the total
@@ -1091,6 +1124,7 @@ static void start(UIOpenURLContext *context) {   // main queue: one probe or pro
     if (!fromMacShack) return;   // the home screen stays up
     started = YES;
     g_home.hidden = YES;
+    g_saveLog.hidden = YES;
     NSMutableDictionary<NSString *, NSString *> *query = [NSMutableDictionary dictionary];
     for (NSURLQueryItem *item in [NSURLComponents componentsWithURL:url resolvingAgainstBaseURL:NO].queryItems)
         if (item.value) query[item.name] = item.value;

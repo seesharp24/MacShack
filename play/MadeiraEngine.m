@@ -345,7 +345,7 @@ static NSString *patchDenormalFlush(NSString *engine) {
     return [d writeToFile:path atomically:YES] ? @"patched" : @"not writable";
 }
 
-NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
+NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer, void (^progress)(NSString *)) {
     NSMutableString *o = [NSMutableString string];
     NSString *dir = MadeiraEngineDirectory(), *dylib = [dir stringByAppendingPathComponent:@"MadeiraEngine.dylib"];   // WindowsKit.engineLibrary
     if (dir) [o appendFormat:@"engine: denormal flush cleared on return to x86 code (xtajit64.dll): %@\n", patchDenormalFlush(dir)];
@@ -357,10 +357,12 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     vm_address_t image = 0; vm_size_t imageSize = 0;
     if (!FixedImageRange(request[@"gameExe"], &image, &imageSize)) imageSize = 0;
     size_t jitMB = [request[@"jitMB"] unsignedLongValue] ?: imageSize ? 512 : (game ? 896 : 384);   // Madeira's sizes: games, test programs
+    progress([NSString stringWithFormat:@"requesting %zu MB JIT pool", jitMB]);
     NSString *pool = preparePool(jitMB, image, imageSize);
     [o appendFormat:@"engine: %@\n", pool];
     if (!getenv("WINE_IOS_JIT_RX")) return o;
 
+    progress(@"pool ready, loading Madeira");
     void *engine = dlopen(dylib.fileSystemRepresentation, RTLD_NOW | RTLD_GLOBAL);   // GLOBAL: DXMT dlsyms macdrv_functions
     if (!engine) return [o stringByAppendingFormat:@"engine: not loaded (%s)\n", dlerror()];
     int (*wineserverStart)(const char *) = dlsym(engine, "wineserver_start");
@@ -491,10 +493,13 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     // it, so Play's registry writes for the game (beforeServer) go after an explicit seed here and before the server
     // reads the registry. Seeding is idempotent: wineserver_start's own call is then one stat of .update-timestamp.
     void (*seed)(const char *) = dlsym(engine, "madeira_seed_prefix_if_needed");
+    progress(@"Madeira loaded, preparing Wine prefix");
     if (seed) seed(prefix.fileSystemRepresentation);
     void (^beforeServer)(void) = request[@"beforeServer"];
     if (beforeServer) beforeServer();
-    [o appendFormat:@"engine: wineserver_start %d (%@)\n", wineserverStart(prefix.fileSystemRepresentation), prefix];   // seeds the prefix
+    progress(@"starting Wine server");
+    int serverResult = wineserverStart(prefix.fileSystemRepresentation);
+    [o appendFormat:@"engine: wineserver_start %d (%@)\n", serverResult, prefix];   // seeds the prefix
     if (game) [o appendFormat:@"engine: %@\n", linkGame(prefix, game, request[@"gameDir"])];
     // Before the Windows process, as Madeira's app: the server ready (10 ms polls, 2 s at most: 0.2.0's
     // MADEIRA_FAST_SERVER_START), or 2 s.
@@ -507,7 +512,10 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     // then shuts down as NotProton's Wine does: the event, a registry flush, and its thread ends (Madeira: pthread_exit).
     int64_t *persist = request[@"wineDefaultShutdown"] ? dlsym(engine, "master_socket_timeout") : NULL;
     if (persist) *persist = 3 * -10000000LL;   // timeout_t: relative, in 100 ns ticks
-    [o appendFormat:@"engine: wine_process_start %d\n", wineProcessStart(prefix.fileSystemRepresentation)];
+    progress([NSString stringWithFormat:@"wineserver_start returned %d, starting Windows process", serverResult]);
+    int processResult = wineProcessStart(prefix.fileSystemRepresentation);
+    [o appendFormat:@"engine: wine_process_start %d\n", processResult];
+    progress([NSString stringWithFormat:@"wine_process_start returned %d", processResult]);
 
     // Until the program exits (a game), or `seconds` of frames (default 20, Madeira's test programs); 2 min for a first
     // frame, counted once a Heroic game's setup steps are over (setupStarted, play/PlaySetup.h): installers draw nothing.
