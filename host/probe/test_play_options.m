@@ -65,6 +65,20 @@ int main(void) {
     r = apply(@"MACSHACK_SWAP_MB=1024", [config stringByAppendingPathComponent:@"missing/game.cfg"]);
     CHECK(r[@"swapSkipped"] && !r[@"swapMB"] && !gEnv.count);
 
+    // Only the D3DMetal engine with an explicit opt-in receives the vendor ID.
+    unsetenv("MACSHACK_ENGINE");
+    apply(@"MACSHACK_D3DM_INTEL=1", nil);
+    CHECK(!gEnv.count);
+    setenv("MACSHACK_ENGINE", "d3dm", 1);
+    apply(@"MACSHACK_D3DM_INTEL=0 MACSHACK_D3DM_INTEL=1x MACSHACK_D3DM_INTEL=0x8086", nil);
+    CHECK(!gEnv.count);
+    r = apply(@"MACSHACK_SWAP_MB=4096 MACSHACK_D3DM_INTEL=1", config);
+    CHECK([gEnv[@"D3DM_VENDOR_ID"] isEqual:@"0x8086"]);
+    CHECK([r[@"swapMB"] isEqual:@4096] || r[@"swapSkipped"]);
+    apply(@"", config);
+    CHECK(!gEnv.count && ![NSFileManager.defaultManager fileExistsAtPath:config]);
+    unsetenv("MACSHACK_ENGINE");
+
     if (!gFailed) printf("play options ok\n");
     return gFailed;
 }

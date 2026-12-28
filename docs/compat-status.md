@@ -140,6 +140,25 @@ Steam: Valve's macOS client (Apple silicon, Chromium/CEF), in Big Picture
 
 ## Windows games (MacShack Play)
 
+**Order of the Sinking Star** (Steam, 2026-12-28). On iPad with Play 19 and D3DMetal,
+the Windows process reached Direct3D 12 calls and asset loading. Play disappeared
+56 ms after the last engine sample recorded 8,155 MiB against an 8,192 MiB limit.
+Memory pressure is the leading explanation. No matching crash or Jetsam report was
+available. Play 20 recovered the engine log. With Play 21 and `MACSHACK_SWAP_MB=4096`,
+Play stayed alive until closed manually after about three minutes in Wine, with
+a black screen and no audible game sound. The last status sample showed a 3,698 MiB
+footprint and 3,200 MiB on disk. Steam initialized, Wwise loaded its banks and the
+game finished a batch of 51 shader pipelines during overworld loading. Both runs
+reported AMD Compatibility Mode. The earlier run logged tower data after the same
+texture fallback warning.
+
+**Play 22 reached the menu, ran smoothly and exited normally** with D3DMetal and
+`MACSHACK_SWAP_MB=4096 MACSHACK_D3DM_INTEL=1` in Steam's launch options. The game
+selected Intel and disabled shader loop scalarization. Allow time for the initial
+black screen. Play started Windows in 15.4 seconds and the game reported another
+204.75 seconds of startup. The earlier run ended manually after 179 seconds in Wine,
+so whether the vendor override was necessary is still unknown.
+
 Windows games run on [Madeira](https://github.com/willfaust/Madeira) by Will Faust, inside MacShack Play. How well a
 Windows game runs mostly depends on Madeira itself. MacShack's Windows support is experimental: a game can run worse
 here than in Madeira's own app.

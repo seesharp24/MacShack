@@ -32,6 +32,12 @@ void ShackPlayApplyOptions(NSString *tokens, NSMutableDictionary *request, NSStr
             if ([value isEqualToString:@"off"]) request[@"input"] = @"off";
         } else if ([name isEqualToString:@"MACSHACK_SWAP_MB"]) {
             if ([@[@"0", @"1024", @"2048", @"4096"] containsObject:value]) swapMB = value.integerValue;
+        } else if ([name isEqualToString:@"MACSHACK_D3DM_INTEL"]) {
+            // The launcher forwards MACSHACK_* options. D3DMetal reads its own
+            // variable in Play's process when it creates the adapter.
+            const char *engine = getenv("MACSHACK_ENGINE");
+            if (engine && !strcmp(engine, "d3dm") && [value isEqualToString:@"1"])
+                set("D3DM_VENDOR_ID", "0x8086");
         } else if ([name isEqualToString:@"MACSHACK_SYNC"]) {   // Madeira's Settings > Sync engine, for this game
             if ([value isEqualToString:@"madsync"]) [config addObject:@"inproc-sync = 1"];
             else if ([value isEqualToString:@"wine"]) set("MADEIRA_FASTSYNC", "0");   // its per-game "Fast synchronization" off

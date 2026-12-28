@@ -266,6 +266,11 @@ beyond that size. Storage access can slow loading. Remove the token to turn it o
 The [Windows log](docs/compat-playbook.md#recover-a-windows-log-after-play-exits) shows the request
 and the observed file size. The iPad's memory limit stays the same.
 
+**D3DMetal GPU compatibility on Play 22 or later.** To test whether a game takes a different graphics
+path for Intel GPUs, add `MACSHACK_D3DM_INTEL=1` to that game's launch options. Play asks D3DMetal to
+report vendor ID `0x8086`. If the game logs its selected adapter, check that it actually sees Intel.
+Remove the option to restore the usual vendor on the next launch. The default engine ignores this option.
+
 **Remove Windows games** on the same screen deletes the Windows parts (about 400 MB) and turns Steam back to stock at
 its next start. Installed Windows games are kept, so they come back if you set up again, unless you choose to delete
 them too.

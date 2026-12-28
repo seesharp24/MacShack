@@ -690,6 +690,8 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
         ShackPlayApplyOptions(query[@"options"], request, nil, setOption);
         note(@"settings: %@", query[@"options"]);
     }
+    if ([query[@"engine"] isEqualToString:@"d3dm"] && getenv("D3DM_VENDOR_ID"))
+        note(@"D3DMetal vendor override requested: %s", getenv("D3DM_VENDOR_ID"));
     __block CAMetalLayer *layer;
     dispatch_sync(dispatch_get_main_queue(), ^{
         layer = (CAMetalLayer *)g_view.layer;   // its Metal HUD was settled before the layer was made (willConnectToSession)
