@@ -157,7 +157,13 @@ texture fallback warning.
 selected Intel and disabled shader loop scalarization. Allow time for the initial
 black screen. Play started Windows in 15.4 seconds and the game reported another
 204.75 seconds of startup. The earlier run ended manually after 179 seconds in Wine,
-so whether the vendor override was necessary is still unknown.
+so that run alone could not establish whether the vendor override was necessary.
+
+Further tests on Play 22 confirmed gameplay with the default AMD setting. With D3DMetal
+and only `MACSHACK_SWAP_MB=2048`, the game averaged 59.4 FPS over a minute, reported
+a peak footprint of 6,611 MiB and exited cleanly. Startup took 63–83 seconds across
+two launches. The 1,024 MiB setting started faster but reached 7,197 MiB on a different
+level. The Intel override and heat filter are optional for this game.
 
 Windows games run on [Madeira](https://github.com/willfaust/Madeira) by Will Faust, inside MacShack Play. How well a
 Windows game runs mostly depends on Madeira itself. MacShack's Windows support is experimental: a game can run worse
