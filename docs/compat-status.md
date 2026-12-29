@@ -19,6 +19,16 @@ Godot 4.5.1 loads CoreCLR from a separate arm64 runtime directory. Play build 6 
 directory and requesting a 1 GB JIT pool even for previously prepared games. Play build 7 fixed a .NET
 crash when releasing temporary keychain items and added fallbacks for denied page size and swap queries.
 
+### Brotato (Steam)
+
+**A full run was completed on iPad on 2026-12-29** through Steam with MacShack build 3
+and Play build 26. Steam build 27597900 uses Godot 3.7 with Mono linked into the arm64 executable.
+
+Play 25 started OpenGL and audio, then stopped during Mono initialization because the launcher
+missed the embedded runtime and skipped JIT setup. Play 26 recognizes the prepared GodotSharp
+helpers, requests the 128 MB JIT pool and identifies Mono in the game executable. This also
+works with cached installs.
+
 ### The Signal State
 
 **Gameplay confirmed on iPad on 2026-12-29** through Steam with MacShack build 3 and Play build 25.

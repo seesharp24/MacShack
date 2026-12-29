@@ -1047,8 +1047,12 @@ static void runMacGame(NSDictionary<NSString *, NSString *> *query) {   // g_que
     loadShims();
     int defaultJITMB = ShackGameDefaultJITMB(launch);
     BOOL jit = defaultJITMB > 0;
-    if (jit && !translate && ![launch[@"requiresJIT"] boolValue])
-        note(@"Bundled Godot CoreCLR detected in prepared code, requesting JIT (%d MB default)", defaultJITMB);
+    if (jit && !translate && ![launch[@"requiresJIT"] boolValue]) {
+        if (defaultJITMB == 128)
+            note(@"Embedded Godot Mono detected in prepared code, requesting JIT (%d MB default)", defaultJITMB);
+        else
+            note(@"Bundled Godot CoreCLR detected in prepared code, requesting JIT (%d MB default)", defaultJITMB);
+    }
     if (jit) dispatch_async(dispatch_get_main_queue(), ^{ [PlayOverlay setMessage:@"Getting JIT ready (a few seconds)…"]; });
     if (jit && met) askJIT();   // MacShack's JIT extension connects while the game is prepared below
     __block NSDictionary *ready;

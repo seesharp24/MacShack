@@ -181,11 +181,18 @@ static void t_icache(void *p, size_t n) { if (inpool(p)) sys_dcache_flush(W(p), 
 static void t_clear_cache(void *start, void *end) { t_icache(start, (size_t)((char *)end - (char *)start)); }
 static void t_jit_write_protect(int enabled) {}   // CoreCLR's per-thread switch for MAP_JIT pages: there are none here
 
-// Unity's Mono library, or a MonoKickstart program (<Game>.bin.osx, FNA games: Terraria), which has Mono linked in.
-// ponytail: by name; a Mono linked into a program named otherwise is missed (look for mono_jit_init in its exports then).
-static int isMono(const char *path) {
+// Unity ships a library and MonoKickstart uses <Game>.bin.osx. Godot 3 links Mono
+// into an ordinary game executable. Identify that image by the runtime's own
+// strings, so the helper libraries and a plain Godot export do not qualify.
+static int isMono(const struct mach_header *mh, const char *path) {
     size_t n = strlen(path);
-    return (n >= 22 && !strcmp(path + n - 22, "libmonobdwgc-2.0.dylib")) || (n >= 8 && !strcmp(path + n - 8, ".bin.osx"));
+    if ((n >= 22 && !strcmp(path + n - 22, "libmonobdwgc-2.0.dylib")) || (n >= 8 && !strcmp(path + n - 8, ".bin.osx"))) return 1;
+    if ((mh->flags & 0x80000000) || !strstr(path, "/Contents/MacOS/")) return 0;
+    unsigned long size = 0;
+    const char *text = (const char *)getsectiondata((const struct mach_header_64 *)mh, "__TEXT", "__cstring", &size);
+    return text && memmem(text, size, "mono_jit_init_version", sizeof "mono_jit_init_version") &&
+           memmem(text, size, "mono_runtime_invoke", sizeof "mono_runtime_invoke") &&
+           memmem(text, size, "MONO_GC_PARAMS", sizeof "MONO_GC_PARAMS");
 }
 
 // CoreCLR: its own libraries, or a single-file app's program (the runtime linked in), told by the strings every CoreCLR
@@ -204,7 +211,7 @@ static int isCoreCLR(const struct mach_header *mh, const char *path) {
 static void onImage(const struct mach_header *mh, intptr_t slide) {
     Dl_info d;
     if (!dladdr(mh, &d) || !d.dli_fname) return;
-    if (isMono(d.dli_fname)) strlcpy(monoPath, d.dli_fname, sizeof monoPath);
+    if (isMono(mh, d.dli_fname)) strlcpy(monoPath, d.dli_fname, sizeof monoPath);
     else if (isCoreCLR(mh, d.dli_fname)) coreclr = 1;
     else return;
     struct rebinding r[] = {

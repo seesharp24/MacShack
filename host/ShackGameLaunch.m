@@ -155,35 +155,41 @@ int ShackTranslatedJITMB(NSString *appPath) {
     return [NSFileManager.defaultManager fileExistsAtPath:[appPath stringByAppendingPathComponent:@"Contents/Resources/monoconfig"]] ? 1024 : 512;
 }
 
-// A Godot .NET export loads CoreCLR from a separate runtime directory. The single-file
-// check in older installers misses it. Inspect only prepared code, including cached games.
-static BOOL hasGodotCoreCLR(NSString *code) {
-    if (!code.length) return NO;
+static BOOL hasRuntimeFiles(NSString *dir, NSArray<NSString *> *files) {
+    for (NSString *name in files) {
+        NSDictionary *attrs = [NSFileManager.defaultManager attributesOfItemAtPath:[dir stringByAppendingPathComponent:name] error:NULL];
+        if (![attrs.fileType isEqual:NSFileTypeRegular] || !attrs.fileSize) return NO;
+    }
+    return YES;
+}
+
+// Older install records miss both Godot layouts. Inspect the prepared native files
+// so existing games work without importing them again.
+static int godotJITMB(NSString *code) {
+    if (!code.length) return 0;
     NSFileManager *fm = NSFileManager.defaultManager;
     NSString *resources = [code stringByAppendingPathComponent:@"Contents/Resources"];
     for (NSString *name in [fm contentsOfDirectoryAtPath:resources error:NULL]) {
         if (![name hasPrefix:@"data_"] || ![name hasSuffix:@"_macos_arm64"]) continue;
         NSString *dir = [resources stringByAppendingPathComponent:name];
-        BOOL complete = YES;
-        for (NSString *lib in @[@"libhostfxr.dylib", @"libhostpolicy.dylib", @"libcoreclr.dylib", @"libclrjit.dylib"]) {
-            NSDictionary *attrs = [fm attributesOfItemAtPath:[dir stringByAppendingPathComponent:lib] error:NULL];
-            if (![attrs.fileType isEqual:NSFileTypeRegular] || !attrs.fileSize) { complete = NO; break; }
-        }
-        if (complete) return YES;
+        if (hasRuntimeFiles(dir, @[@"libhostfxr.dylib", @"libhostpolicy.dylib", @"libcoreclr.dylib", @"libclrjit.dylib"])) return 1024;
     }
-    return NO;
+    // Godot 3 links Mono into the game executable. Only its helper libraries are separate.
+    NSString *mono = [resources stringByAppendingPathComponent:@"GodotSharp/Mono/lib"];
+    return hasRuntimeFiles(mono, @[@"libmono-native.dylib", @"libMonoPosixHelper.dylib"]) ? 128 : 0;
 }
 
 int ShackGameDefaultJITMB(NSDictionary *launch) {
     NSString *app = launch[@"app"];
     if ([launch[@"translate"] boolValue]) return ShackTranslatedJITMB(app);
-    if (hasGodotCoreCLR(launch[@"code"])) return 1024;
+    int godot = godotJITMB(launch[@"code"]);
+    if (godot) return godot;
     if (![launch[@"requiresJIT"] boolValue]) return 0;
     NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:[app stringByAppendingPathComponent:@"Contents/Info.plist"]];
     NSString *exe = info[@"CFBundleExecutable"];
     if ([exe isKindOfClass:NSString.class] && exe.length &&
         ShackIsDotNetApp([app stringByAppendingFormat:@"/Contents/MacOS/%@", exe])) return 1024;
-    return 128;   // Unity Mono
+    return 128;   // Mono
 }
 
 void ShackRedirectOutput(NSString *logPath) {

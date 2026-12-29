@@ -36,6 +36,7 @@ in that file's first lines.
 | A whole game folder copied into Staging | `swiftc -parse-as-library host/StagedFolder.swift host/probe/test_staged_folder.swift -o /tmp/t && /tmp/t` (expect `staged folder ok`) |
 | Launch arguments games need (known fixes, log rules) | `swiftc -parse-as-library host/AutoConfig.swift host/probe/test_auto_config.swift -o /tmp/t && /tmp/t` |
 | A game's `.args` and its arguments as its log shows them (secrets and an Epic account masked; the game start MacShack and MacShack Play share) | header of `host/probe/test_game_launch.m` (expect `game launch ok`) |
+| Embedded Mono image detection without running a game | header of `host/probe/test_mono_image.c` (expect `Mono image detection ok`) |
 | The shared home (Library folders linked into the App Group, moved there once; a game's log copied to Documents/Logs masked) | header of `host/probe/test_home.m` (expect `home move ok`) |
 | Command line of native Swift games | `swiftc -parse-as-library host/GuestArguments.swift host/probe/test_guest_arguments.swift -o /tmp/t && /tmp/t` (expect `guest arguments ok`) |
 | Developer ID trust for `SHACK_MAC_CODESIGN` (needs a Developer ID-signed Mach-O) | header of `host/probe/test_mac_code_trust.m` |

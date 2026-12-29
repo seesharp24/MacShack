@@ -3,7 +3,7 @@
 This configuration runs the Mac versions of **shapez 2** and **Slay the Spire 2** on iPad.
 With the [Intel option](#enable-intel-mac-games-in-play), Play build 17 also runs
 **[Cube Escape Collection](compat-status.md#cube-escape-collection)** through Steam on iPad.
-It includes Steam, Local Games, the built-in JIT extension, support for Unity Mono and Godot CoreCLR, and
+It includes Steam, Local Games, the built-in JIT extension, support for Unity Mono, Godot Mono and Godot CoreCLR, and
 the on-device signing self-test. By default the project generator omits AArchX, Heroic and its Python and Node
 dependencies, metalgldrv, the optional Mono catalog and the other developer probes.
 Use the [full project](../README.md#building) for those components.
@@ -84,6 +84,10 @@ Rotate the device and try again. Only the four-finger tap should open the in-gam
 
 For **Slay the Spire 2**, use Play build 7 or later. The [tested public beta](compat-status.md#fork-test-on-ipad)
 used save format 27. If you already play on another device, match its Steam branch before opening a cloud save.
+
+For [Brotato on Steam](compat-status.md#brotato-steam), use Play 26 or later. A full run on iPad
+confirmed the fix for embedded Mono. To check JIT setup, look in `play-mac.txt` for the 128 MB request and `Brotato.log`
+for `[ShackTrapJIT] stock Mono`.
 
 The [Mac checks](../CONTRIBUTING.md#mac-side-checks) cover the session lifecycle and menu gesture.
 To test Mono separately on Apple silicon, pass your own local copy of the Mac app.

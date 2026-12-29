@@ -30,6 +30,21 @@ static void checkJIT(NSString *dir) {
     NSString *arm = [resources stringByAppendingPathComponent:@"data_sample_macos_arm64"];
     NSString *intel = [resources stringByAppendingPathComponent:@"data_sample_macos_x86_64"];
     NSData *fixture = [@"test" dataUsingEncoding:NSASCIIStringEncoding];
+    NSString *mono = [resources stringByAppendingPathComponent:@"GodotSharp/Mono/lib"];
+    [fm createDirectoryAtPath:mono withIntermediateDirectories:YES attributes:nil error:NULL];
+    NSString *native = [mono stringByAppendingPathComponent:@"libmono-native.dylib"];
+    NSString *posix = [mono stringByAppendingPathComponent:@"libMonoPosixHelper.dylib"];
+    [fixture writeToFile:native atomically:YES];
+    check(ShackGameDefaultJITMB(launch) == 0, "a lone Mono helper does not imply an embedded runtime");
+    [NSData.data writeToFile:posix atomically:YES];
+    check(ShackGameDefaultJITMB(launch) == 0, "ignore an empty Mono helper");
+    [fixture writeToFile:posix atomically:YES];
+    check(ShackGameDefaultJITMB(launch) == 128, "prepared Godot Mono overrides cached no-JIT flag");
+    launch[@"translate"] = @YES;
+    check(ShackGameDefaultJITMB(launch) == 512, "Intel translation takes priority over Mono helpers");
+    launch[@"translate"] = @NO;
+    [fm removeItemAtPath:native error:NULL];
+    check(ShackGameDefaultJITMB(launch) == 0, "missing native Mono helper");
     for (NSString *runtime in @[intel, arm]) {
         [fm createDirectoryAtPath:runtime withIntermediateDirectories:YES attributes:nil error:NULL];
         for (NSString *file in @[@"libhostfxr.dylib", @"libhostpolicy.dylib", @"libcoreclr.dylib", @"libclrjit.dylib"]) {
@@ -38,6 +53,8 @@ static void checkJIT(NSString *dir) {
         }
     }
     check(ShackGameDefaultJITMB(launch) == 1024, "prepared Godot CoreCLR overrides cached no-JIT flag");
+    [fixture writeToFile:native atomically:YES];
+    check(ShackGameDefaultJITMB(launch) == 1024, "complete CoreCLR takes priority over Mono helpers");
     launch[@"requiresJIT"] = @YES;
     check(ShackGameDefaultJITMB(launch) == 1024, "prepared Godot with JIT already requested");
     launch[@"translate"] = @YES;
