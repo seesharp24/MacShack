@@ -42,6 +42,7 @@ OBJC
 clang -arch x86_64 -dynamiclib -framework Foundation "$work/Probe.m" -o "$fw/Probe"
 clang -arch x86_64 -Wno-deprecated-declarations -framework Foundation "$work/main.m" -o "$work/main"
 clang -arch x86_64 -O2 prep/aarchx/check_ordered.c -o "$work/ordered"
+clang -arch x86_64 -O2 -fno-builtin-cabs prep/aarchx/check_cabs.c -o "$work/cabs"
 # Build against synthetic libraries whose install names are unavailable to the guest.
 # Keep the unused load commands, just as in the x86_64 AIR framework.
 agl=/System/Library/Frameworks/AGL.framework/Versions/A/AGL
@@ -81,6 +82,7 @@ run_checked() {
     perl -e 'alarm 15; exec @ARGV' "$a/ocerz" -native "$@"
 }
 run_checked "$work/main" "$fw/Probe"
+run_checked "$work/cabs"
 OCERZ_STUB_MISSING=1 run_checked "$work/load" "$work/uses.dylib" "$work/missing.dylib" "$work/unused.dylib"
 OCERZ_NO_HOST_ONLY_DEP=1 run_checked "$work/load" "$work/unused.dylib"
 export OCERZ_NO_PLAIN_MEM=1

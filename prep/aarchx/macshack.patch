@@ -288,10 +288,106 @@ index d8888fb6..b6678f88 100644
  }
  
 diff --git a/src/apidb.c b/src/apidb.c
-index 445e3ed0..649b0d67 100644
+index 445e3ed0..6639d87f 100644
 --- a/src/apidb.c
 +++ b/src/apidb.c
-@@ -360,6 +360,14 @@ static int ad_record(AdParse *p, int line, char **f, int nf)
+@@ -305,6 +305,95 @@ static int ad_add_entry(AdParse *p, int line, OcerzApiKind kind, const char *nam
+     return 1;
+ }
+ 
++/* MacShack: the published 27.0 database records only "stub <name> complex".
++ * These signatures come from sdkgen. Only restore exact library/export pairs,
++ * leaving long double, bitfields and unknown declarations unsupported. */
++static char *ad_complex_sig(const char *lib, const char *name)
++{
++    static const struct Entry { const char *name; char *sig; } math[] = {
++        { "_cabs", "d({dd})" },
++        { "_cabsf", "f({ff})" },
++        { "_cacos", "{dd}({dd})" },
++        { "_cacosf", "{ff}({ff})" },
++        { "_cacosh", "{dd}({dd})" },
++        { "_cacoshf", "{ff}({ff})" },
++        { "_carg", "d({dd})" },
++        { "_cargf", "f({ff})" },
++        { "_casin", "{dd}({dd})" },
++        { "_casinf", "{ff}({ff})" },
++        { "_casinh", "{dd}({dd})" },
++        { "_casinhf", "{ff}({ff})" },
++        { "_catan", "{dd}({dd})" },
++        { "_catanf", "{ff}({ff})" },
++        { "_catanh", "{dd}({dd})" },
++        { "_catanhf", "{ff}({ff})" },
++        { "_ccos", "{dd}({dd})" },
++        { "_ccosf", "{ff}({ff})" },
++        { "_ccosh", "{dd}({dd})" },
++        { "_ccoshf", "{ff}({ff})" },
++        { "_cexp", "{dd}({dd})" },
++        { "_cexpf", "{ff}({ff})" },
++        { "_cimag", "d({dd})" },
++        { "_cimagf", "f({ff})" },
++        { "_clog", "{dd}({dd})" },
++        { "_clogf", "{ff}({ff})" },
++        { "_conj", "{dd}({dd})" },
++        { "_conjf", "{ff}({ff})" },
++        { "_cpow", "{dd}({dd}{dd})" },
++        { "_cpowf", "{ff}({ff}{ff})" },
++        { "_cproj", "{dd}({dd})" },
++        { "_cprojf", "{ff}({ff})" },
++        { "_creal", "d({dd})" },
++        { "_crealf", "f({ff})" },
++        { "_csin", "{dd}({dd})" },
++        { "_csinf", "{ff}({ff})" },
++        { "_csinh", "{dd}({dd})" },
++        { "_csinhf", "{ff}({ff})" },
++        { "_csqrt", "{dd}({dd})" },
++        { "_csqrtf", "{ff}({ff})" },
++        { "_ctan", "{dd}({dd})" },
++        { "_ctanf", "{ff}({ff})" },
++        { "_ctanh", "{dd}({dd})" },
++        { "_ctanhf", "{ff}({ff})" },
++        { NULL, NULL }
++    }, accelerate[] = {
++        { "_sparse_inner_product_dense_double_complex", "{dd}(Lpppl)" },
++        { "_sparse_inner_product_dense_float_complex", "{ff}(Lpppl)" },
++        { "_sparse_inner_product_sparse_double_complex", "{dd}(LLpppp)" },
++        { "_sparse_inner_product_sparse_float_complex", "{ff}(LLpppp)" },
++        { "_sparse_insert_entry_double_complex", "i(p{dd}ll)" },
++        { "_sparse_insert_entry_float_complex", "i(p{ff}ll)" },
++        { "_sparse_matrix_product_dense_double_complex", "i(uuL{dd}ppLpL)" },
++        { "_sparse_matrix_product_dense_float_complex", "i(uuL{ff}ppLpL)" },
++        { "_sparse_matrix_product_sparse_double_complex", "i(uu{dd}pppL)" },
++        { "_sparse_matrix_product_sparse_float_complex", "i(uu{ff}pppL)" },
++        { "_sparse_matrix_trace_double_complex", "{dd}(pl)" },
++        { "_sparse_matrix_trace_float_complex", "{ff}(pl)" },
++        { "_sparse_matrix_triangular_solve_dense_double_complex", "i(uuL{dd}ppL)" },
++        { "_sparse_matrix_triangular_solve_dense_float_complex", "i(uuL{ff}ppL)" },
++        { "_sparse_matrix_vector_product_dense_double_complex", "i(u{dd}pplpl)" },
++        { "_sparse_matrix_vector_product_dense_float_complex", "i(u{ff}pplpl)" },
++        { "_sparse_outer_product_dense_double_complex", "i(LLL{dd}plppp)" },
++        { "_sparse_outer_product_dense_float_complex", "i(LLL{ff}plppp)" },
++        { "_sparse_vector_add_with_scale_dense_double_complex", "v(L{dd}pppl)" },
++        { "_sparse_vector_add_with_scale_dense_float_complex", "v(L{ff}pppl)" },
++        { "_sparse_vector_triangular_solve_dense_double_complex", "i(u{dd}ppl)" },
++        { "_sparse_vector_triangular_solve_dense_float_complex", "i(u{ff}ppl)" },
++        { NULL, NULL }
++    };
++    const struct Entry *e;
++    if (!strcmp(lib, "/usr/lib/libSystem.B.dylib"))
++        e = math;
++    else if (!strcmp(lib, "/System/Library/Frameworks/Accelerate.framework/Versions/A/Accelerate"))
++        e = accelerate;
++    else
++        return NULL;
++    for (; e->name; ++e)
++        if (!strcmp(name, e->name))
++            return e->sig;
++    return NULL;
++}
++
+ static int ad_record(AdParse *p, int line, char **f, int nf)
+ {
+     const char *kind = f[0];
+@@ -360,6 +449,21 @@ static int ad_record(AdParse *p, int line, char **f, int nf)
          if (nf != 3)
              return ad_refuse(p, line, "a stub record has %d fields, want 3: stub <export> <reason>",
                               nf);
@@ -302,6 +398,13 @@ index 445e3ed0..649b0d67 100644
 +                return 0;
 +            e->handler = "sigignore";
 +            return 1;
++        }
++        if (!strcmp(f[2], "complex") && p->lib->pub.install_name) {
++            char *sig = ad_complex_sig(p->lib->pub.install_name, f[1]);
++            if (sig) {
++                char *fn[] = { "fn", f[1], f[1] + 1, sig };
++                return ad_record(p, line, fn, 4);
++            }
 +        }
          if (!ad_add_entry(p, line, OCERZ_API_STUB, f[1], &e))
              return 0;
@@ -4708,8 +4811,20 @@ index 37ee97e9..631bfddf 100644
      if (failures == 0)
          printf("test_a64emit: all encodings validated\n");
      else
+diff --git a/tools/sdkgen/clang_api.h b/tools/sdkgen/clang_api.h
+index 79879f0c..e214d9db 100644
+--- a/tools/sdkgen/clang_api.h
++++ b/tools/sdkgen/clang_api.h
+@@ -126,6 +126,7 @@ unsigned clang_isConstQualifiedType(CXType type);
+ CXCursor clang_getTypeDeclaration(CXType type);
+ CXType clang_getEnumDeclIntegerType(CXCursor cursor);
+ CXType clang_getTypedefDeclUnderlyingType(CXCursor cursor);
++CXType clang_getElementType(CXType type);  /* MacShack: component of a complex number */
+ CXType clang_getArrayElementType(CXType type);
+ long long clang_getArraySize(CXType type);
+ CXType clang_Type_getNamedType(CXType type);
 diff --git a/tools/sdkgen/overrides b/tools/sdkgen/overrides
-index e7e125ea..6e6dfef2 100644
+index e7e125ea..87a36607 100644
 --- a/tools/sdkgen/overrides
 +++ b/tools/sdkgen/overrides
 @@ -275,7 +275,7 @@
@@ -4738,25 +4853,7 @@ index e7e125ea..6e6dfef2 100644
  stub _sigpause override
  stub _siginterrupt override
  stub _bsd_signal override
-@@ -1626,6 +1627,17 @@ fn ___mulsc3 __mulsc3 {ff}(ffff)
- fn ___powidf2 __powidf2 d(di)
- fn ___powisf2 __powisf2 f(fi)
- 
-+# The complex functions that take one _Complex and answer a real: the scan
-+# writes "stub ... complex" for them, and a stub called ends the program (Muck:
-+# Mono calls cabs).  The argument's two parts are passed as two doubles or two
-+# floats are, on both architectures, so the native function takes them as they
-+# come.
-+
-+fn _cabs cabs d(dd)
-+fn _cabsf cabsf f(ff)
-+fn _carg carg d(dd)
-+fn _cargf cargf f(ff)
-+
- # locale_charset is libcharset's, which sdkgen folds into libiconv, since
- # binaries built against older SDKs import it by libiconv's ordinal.
- # localcharset.h is not in the libiconv pass.
-@@ -1633,3 +1645,25 @@ fn ___powisf2 __powisf2 f(fi)
+@@ -1633,3 +1634,25 @@ fn ___powisf2 __powisf2 f(fi)
  library /usr/lib/libiconv.2.dylib
  
  fn _locale_charset locale_charset p()
@@ -4783,10 +4880,50 @@ index e7e125ea..6e6dfef2 100644
 +special _curl_slist_append curl_slist_append
 +special _curl_slist_free_all curl_slist_free_all
 diff --git a/tools/sdkgen/sdkgen.c b/tools/sdkgen/sdkgen.c
-index b6e30250..9e57582f 100644
+index b6e30250..f07ad6ff 100644
 --- a/tools/sdkgen/sdkgen.c
 +++ b/tools/sdkgen/sdkgen.c
-@@ -2100,8 +2100,8 @@ static const char *class32(CXType tx, CXType ta, int is_result, Buf *out, int ho
+@@ -810,14 +810,19 @@ static const char *flat_type(Flat *f, CXType t, int depth, int level, long long
+     Buf one = { 0 };
+     const char *r = type_class(t, depth, 0, &one);
+     if (!r) {
+-        if (++f->members > SIG_STRUCT_MEMBERS) {
++        /* MacShack: count both components of a complex field, aligned like one. */
++        int pair = c.kind == TK.Complex;
++        f->members += pair ? 2 : 1;
++        if (f->members > SIG_STRUCT_MEMBERS) {
+             r = "struct-too-many-members";
+         } else {
+-            char k = buf_str(&one)[0];
++            char k = buf_str(&one)[pair ? 1 : 0];
+             *size = strchr("bB", k) ? 1 : strchr("hH", k) ? 2 : strchr("iuf", k) ? 4 : 8;
+             if (g_guest_side && strchr("psPQWV@#:", k))
+                 *size = 4;
+             *align = g_guest_side ? clang_Type_getAlignOf(c) : *size;   /* I386 aligns 8-byte members to 4 */
++            if (pair)
++                *size *= 2;
+             if (clang_Type_getSizeOf(c) != *size)
+                 f->layout_bad = 1;
+             buf_add(f->out, k == 'T' ? "L" : buf_str(&one));
+@@ -995,8 +1000,15 @@ static const char *type_class(CXType t, int depth, int is_result, Buf *out)
+         free(sb.s);
+         return r;
+     }
+-    if (k == TK.Complex)
+-        return "complex";
++    if (k == TK.Complex) {
++        /* MacShack: on x86_64 and arm64, a complex float or double has the ABI
++         * of a pair. Keep it grouped for register exhaustion, packed floats and returns. */
++        int element = canon(clang_getElementType(c)).kind;
++        if (g_guest32 || (element != TK.Float && element != TK.Double))
++            return "complex";
++        buf_add(out, element == TK.Float ? "{ff}" : "{dd}");
++        return NULL;
++    }
+     if (k == TK.Vector)
+         return "vector";
+     if (k == TK.Atomic)
+@@ -2100,8 +2112,8 @@ static const char *class32(CXType tx, CXType ta, int is_result, Buf *out, int ho
              int same_scalar = (is_integer_kind(k, &sign) || k == TK.Float || k == TK.Double) &&
                                clang_Type_getSizeOf(px) == clang_Type_getSizeOf(pa);
              if (!same_scalar && !layout_same(px, pa, pxs)) {
@@ -4797,7 +4934,7 @@ index b6e30250..9e57582f 100644
                      return NULL;
                  }
                  if (px.kind == TK.Record && !is_result) {   /* a structure read, or written back, through a pointer */
-@@ -2178,6 +2178,8 @@ static void classify32(Rec *r)
+@@ -2178,6 +2190,8 @@ static void classify32(Rec *r)
              kind = "ptr";
          else if (is_integer_kind(cx_.kind, &sign) || cx_.kind == TK.Enum || cx_.kind == TK.Bool)
              kind = "int";

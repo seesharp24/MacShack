@@ -101,7 +101,39 @@ so Adobe AIR finds its localized nibs. The guest implementation of `sigignore` a
 the published API database's older stub. Alignment recovery uses the access width, including
 on hosts that fault within a 16-byte region. Run `prep/aarchx/check_framework.sh` from the repo
 root with a built translator and its runtime. An optional argument names a separate AArchX directory.
-This test uses a generated framework, guest signal checks and 192 memory operations in each of two modes.
+This test uses a generated framework, guest signal checks, five complex magnitudes and 192 memory
+operations in each of two modes.
+
+### Complex math on x86_64
+
+The SDK generator maps C complex floats and doubles to `{ff}` and `{dd}` for the existing
+aggregate bridge. This keeps a pair together when registers run out and lets the bridge move
+the two components of a float between one Intel register and two ARM registers. It also
+handles complex results and fields inside structures. The i386 path is unchanged.
+
+The published 27.0 tables contain only the name and reason for a stub. For those downloads,
+`ad_complex_sig` in `src/apidb.c` supplies the generated signatures of 44 libSystem functions
+and 22 Accelerate sparse BLAS functions when the library, symbol and `complex` reason match.
+The loader leaves full declarations intact. Long double and the two `_SparseSpMV_Complex_*`
+functions that also need bitfield layout support remain unsupported.
+
+On an Apple silicon Mac with the complex sparse BLAS APIs, run this from the fork root with
+a patched AArchX build and the published runtime. To test the existing runtime alone, omit
+the two generation steps and both table arguments.
+
+```sh
+tables=$(mktemp -d)
+(cd vendor/AArchX && tools/sdkgen.sh --no-baseline libSystem "$tables" &&
+  tools/sdkgen.sh --no-baseline Accelerate "$tables")
+python3 -I prep/aarchx/check_complex.py vendor/AArchX vendor/AArchX/runtime/apis "$tables"
+```
+
+The probe checks that all 66 guest imports survived compilation and compares 388 results
+per run against native arm64 in JIT and interpreter modes. The inputs include signed zero,
+infinity and NaN. When the SDK changes, check the compatibility table against the newly
+generated declarations before extending it.
+
+### Framework loading
 
 Adobe AIR links the legacy macOS AGL framework without using its symbols. On iOS the shared cache
 has no entry for AGL. During native-mode `dlopen`, the patch allows the exact versioned system AGL

@@ -19,6 +19,17 @@ Godot 4.5.1 loads CoreCLR from a separate arm64 runtime directory. Play build 6 
 directory and requesting a 1 GB JIT pool even for previously prepared games. Play build 7 fixed a .NET
 crash when releasing temporary keychain items and added fallbacks for denied page size and swap queries.
 
+### The Signal State
+
+**Gameplay confirmed on iPad on 2026-12-29** through Steam with MacShack build 3 and Play build 25.
+The Intel build uses Unity 2019.3.12f1 and needs the [Intel runtime](steam-arm64.md#enable-intel-mac-games-in-play).
+
+Play 23 exited with code 72 after the splash screen when Mono's thread pool called `cabs`.
+The downloaded libSystem table marked that function as unsupported. Play 24 handled `cabs`
+individually. Play 25 includes [general complex math support](../prep/aarchx/README.md#complex-math-on-x86_64)
+for both existing downloads and newly generated tables. The [guest test](../prep/aarchx/check_cabs.c)
+reproduced the original exit and passed with the fix in JIT and interpreter modes.
+
 ### Cube Escape Collection
 
 **Gameplay and sound confirmed on iPad on 2026-12-28** through Steam with MacShack build 3

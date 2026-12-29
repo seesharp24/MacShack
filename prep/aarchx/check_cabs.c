@@ -1,11 +1,21 @@
-// cabs: a complex argument, which the API scan cannot describe; bridged by hand (Muck ended on it).
-// clang -arch x86_64 check_cabs.c -o /tmp/c && ./ocerz -native /tmp/c   # cabs ok 5.0
+// Mono calls cabs in Muck and The Signal State. Exercise both halves of the complex argument.
+// clang -arch x86_64 -fno-builtin-cabs check_cabs.c -o /tmp/c && ./ocerz -native /tmp/c
 #include <complex.h>
 #include <stdio.h>
 
-int main(int argc, char **argv) {
-    volatile double re = 3.0 + (argc - 1), im = 4.0;   // not folded at compile time
-    double r = cabs(re + im * I);
-    printf(r == 5.0 ? "cabs ok %.1f\n" : "cabs FAIL %.17g\n", r);
-    return r != 5.0;
+int main(void) {
+    static const double cases[][3] = {
+        {3, 4, 5}, {-5, 12, 13}, {0, -7.5, 7.5}, {-0.25, 0, 0.25}, {0, 0, 0}
+    };
+    double (*volatile magnitude)(double complex) = cabs; // keep the guest import even with optimization
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        const double *v = cases[i];
+        double r = magnitude(v[0] + v[1] * I);
+        if (r != v[2]) {
+            printf("cabs(%.17g, %.17g) returned %.17g, expected %.17g\n", v[0], v[1], r, v[2]);
+            return 1;
+        }
+    }
+    puts("cabs ok 5.0");
+    return 0;
 }
