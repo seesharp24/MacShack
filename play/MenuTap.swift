@@ -5,6 +5,7 @@ import Foundation
 struct MenuTap<ID: Hashable> {
     enum Result { case waiting, capture, reject, open }
     static var joinTime: TimeInterval { 0.100 }
+    static var tapRadius: CGFloat { 18 }
     private var starts: [ID: CGPoint] = [:]
     private var beganAt: TimeInterval = 0
     private(set) var captured = false
@@ -26,7 +27,7 @@ struct MenuTap<ID: Hashable> {
         guard time - beganAt <= (captured ? 0.6 : Self.joinTime),
               !lifting || captured else { return .reject }
         // Release ordinary drags early, allow small variations during a tap.
-        let radius: CGFloat = captured ? 18 : 6
+        let radius: CGFloat = captured ? Self.tapRadius : 6
         for (id, point) in fingers {
             guard let origin = starts[id] else { return .reject }
             let x = point.x - origin.x, y = point.y - origin.y

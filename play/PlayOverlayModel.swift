@@ -1,6 +1,11 @@
 import Foundation
 import Observation
 
+enum PlayControllerLayout: String, CaseIterable {
+    case classic = "Classic"
+    case floating = "Floating"
+}
+
 // A Play process hosts one game. Mac and Windows games share the player's
 // controller preference, including when switching input devices mid-game.
 @Observable
@@ -11,6 +16,7 @@ final class PlayOverlayModel {
     var windows: Bool { app == nil }
     private let defaults: UserDefaults
     private(set) var controllerWanted: Bool
+    private(set) var controllerLayout: PlayControllerLayout
     var physicalPad = false
     var panelChanged: ((Bool) -> Void)?
     var showPanel = false {
@@ -29,6 +35,7 @@ final class PlayOverlayModel {
         self.app = app
         self.defaults = defaults
         controllerWanted = !defaults.bool(forKey: "touchControlsHidden")
+        controllerLayout = PlayControllerLayout(rawValue: defaults.string(forKey: "touchControllerLayout") ?? "") ?? .classic
     }
 
     var menuAvailable: Bool { !loading && !showPanel && !quitting }
@@ -39,6 +46,13 @@ final class PlayOverlayModel {
         controllerWanted.toggle()
         defaults.set(!controllerWanted, forKey: "touchControlsHidden")
         showPanel = false
+    }
+
+    func chooseController(_ layout: PlayControllerLayout) {
+        controllerLayout = layout
+        defaults.set(layout.rawValue, forKey: "touchControllerLayout")
+        if !controllerWanted { changeControllerPreference() }
+        else { showPanel = false }
     }
 
     // The Windows process is running, but some games spend minutes loading

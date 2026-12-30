@@ -24,18 +24,44 @@ extension PlayOverlayModel {
 
 private final class PlayPassthroughWindow: UIWindow {
     var model: PlayOverlayModel?
-    let pad = TouchControlsView()
+    private lazy var classic = TouchControlsView()
+    private lazy var floating = FloatingControlsView()
+    private var pad: UIView?
+    weak var menuListener: UIGestureRecognizer?
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         guard let model else { return nil }
         if model.showPanel || model.loading { return super.hitTest(point, with: event) }
-        // During gameplay only visible controls take touches. Both edges belong to the game.
-        if !pad.isHidden, pad.point(inside: convert(point, to: pad), with: event) { return pad }
+        if model.controllerShown, let pad, pad.point(inside: convert(point, to: pad), with: event) { return pad }
         return nil
     }
     func trackPad() {
         guard let model else { return }
-        withObservationTracking { pad.isHidden = !model.controllerShown }
-            onChange: { Task { @MainActor [weak self] in self?.trackPad() } }
+        let layout = withObservationTracking {
+            model.controllerShown ? model.controllerLayout : nil
+        } onChange: { [weak self] in Task { @MainActor in self?.trackPad() } }
+
+        // Detach the previous view to release its holds. Only the active layout
+        // may write the shared controller, including during window resizes.
+        let next: UIView?
+        switch layout {
+        case .classic: next = classic
+        case .floating:
+            floating.menuListener = menuListener
+            next = floating
+        case nil: next = nil
+        }
+        guard next !== pad else { return }
+        pad?.removeFromSuperview()
+        pad = next
+        // Floating tracks from touch-down and pauses only while the recognizer
+        // has captured a four-finger tap. A rejected tap can become a drag.
+        menuListener?.delaysTouchesBegan = layout != .floating
+        menuListener?.cancelsTouchesInView = layout != .floating
+        if let next {
+            next.frame = bounds
+            next.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            addSubview(next)
+        }
     }
 }
 
@@ -59,8 +85,8 @@ struct PlayOverlayView: View {
                 ZStack {
                     Color.black.opacity(0.3).ignoresSafeArea()
                         .onTapGesture { if !model.quitting { model.showPanel = false } }
-                    VStack(spacing: 16) {
-                        Text(model.quitting ? "Saving and quitting…" : model.name).font(.title3.bold())
+                    VStack(spacing: 12) {
+                        Text(model.quitting ? "Saving and quitting…" : model.name).font(.title3.bold()).lineLimit(1)
                         if model.quitting {
                             ProgressView()
                         } else {
@@ -75,6 +101,20 @@ struct PlayOverlayView: View {
                                 if !model.windows {
                                     Button(role: .destructive) { model.quit() } label: { Label("Quit", systemImage: "xmark.circle") }
                                         .buttonStyle(.glassProminent)
+                                }
+                            }
+                            HStack(spacing: 12) {
+                                Text("Controller layout").font(.subheadline.weight(.medium))
+                                ForEach(PlayControllerLayout.allCases, id: \.self) { layout in
+                                    let button = Button(layout.rawValue) {
+                                        model.chooseController(layout)
+                                        model.updatePads()
+                                    }
+                                    if model.controllerWanted && model.controllerLayout == layout {
+                                        button.buttonStyle(.glassProminent).accessibilityAddTraits(.isSelected)
+                                    } else {
+                                        button.buttonStyle(.glass)
+                                    }
                                 }
                             }
                             if !model.windows {
@@ -92,7 +132,7 @@ struct PlayOverlayView: View {
                             Button("Back to game") { model.showPanel = false }.buttonStyle(.glass)
                         }
                     }
-                    .padding(28)
+                    .padding(20)
                     .glassEffect(.regular, in: .rect(cornerRadius: 28))
                 }
             }
@@ -134,11 +174,8 @@ struct PlayOverlayView: View {
         w.backgroundColor = .clear
         w.rootViewController = PlayOverlayController(model: model)
         w.isHidden = false   // shown, never key: the game keeps keyboard and controller focus
-        w.pad.frame = w.bounds
-        w.pad.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        w.addSubview(w.pad)
+        w.menuListener = PlayMenuGesture.install(model: model, game: gameWindow, overlay: w)
         w.trackPad()
-        PlayMenuGesture.install(model: model, game: gameWindow, overlay: w)
         window = w
         model.updatePads()
         for name in [Notification.Name.GCControllerDidConnect, .GCControllerDidDisconnect] {

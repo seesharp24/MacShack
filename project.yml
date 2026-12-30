@@ -311,7 +311,7 @@ targets:
       path: play/Info.plist
       properties:
         CFBundleDisplayName: MacShack Play
-        CFBundleVersion: "30"
+        CFBundleVersion: "32"
         CADisableMinimumFrameDurationOnPhone: true   # 120 Hz, as Madeira's cube runs
         UIBackgroundModes: [audio]   # keeps running behind Big Picture (its game audio), so Steam's Stop reaches it
         UILaunchScreen: {}

@@ -28,6 +28,25 @@ Play 23 brings the same loading screen and controller menu to Windows games. Pla
 temporarily hides the on-screen controls. The Mac keyboard, frame cap and Quit actions apply
 only to Mac games. For Windows, use the game's own menu to save and quit.
 
+### Floating controller
+
+In Play 31 or later, tap with four fingers and choose **Floating** under **Controller layout**.
+The whole screen becomes the controller. Each finger brings up one circle centered where it lands.
+
+| Start in | Left half | Right half |
+| --- | --- | --- |
+| Top half | D-pad, including diagonals | Right stick |
+| Bottom half | Left stick | Xbox buttons, with Y above, B right, A below and X left |
+
+In Play 32 and later, both sticks respond from the first movement and reach full tilt at the outer ring.
+The D-pad and Xbox buttons activate when you drag beyond the 18-point center.
+Return to the center to release, or lift to clear the circle.
+Each finger keeps its original control across quadrant boundaries. For example, keep moving in the lower left
+while dragging down in the lower right to hold A. A tap alone sends nothing.
+
+Choose **Classic** for the fixed Xbox layout (the default) or **Hide Controller** to send touches directly to
+the game. **Show Controller** restores the last layout. Both layouts work in Mac and Windows games.
+
 ## Loopback Assist
 
 This fork adds support for the standard WireGuard Loopback profile to MacShack’s JIT extension.

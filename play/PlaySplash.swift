@@ -10,6 +10,7 @@ struct SplashView: View {
     @State private var art: UIImage?
     @State private var tip = 0
 
+    static let floatingTip = "Choose Floating to show controls only where you touch."
     static let tips = [
         "Choose Hide Controller for a clear view of the game.",
         "To type in the game, choose Keyboard from the menu.",
@@ -17,12 +18,14 @@ struct SplashView: View {
         "Keep WireGuard Loopback or LocalDevVPN connected while JIT starts.",
         "Connect a controller in Settings → Bluetooth before you start.",
         "Hold a game in Local Games to set its frame cap or prepare it again.",
+        floatingTip,
     ]
     private var hintsForGame: [String] {
         game == nil ? [
             Self.tips[0],
             "Use Show Controller in the menu to bring the buttons back.",
             "Your controller choice carries over to Mac games.",
+            Self.floatingTip,
             "Use the game’s own menu to save and quit.",
             Self.tips[3], Self.tips[4],
         ] : Self.tips

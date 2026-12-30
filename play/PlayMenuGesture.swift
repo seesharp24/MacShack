@@ -12,7 +12,7 @@ final class PlayMenuGesture: NSObject {
     private weak var overlay: Listener?
     private var timeout: Task<Void, Never>?
 
-    static func install(model: PlayOverlayModel, game: UIWindow?, overlay: UIWindow) {
+    static func install(model: PlayOverlayModel, game: UIWindow?, overlay: UIWindow) -> UIGestureRecognizer {
         let group = PlayMenuGesture()
         group.model = model
         if let game, game !== overlay {
@@ -25,6 +25,7 @@ final class PlayMenuGesture: NSObject {
         group.overlay = controls
         NotificationCenter.default.addObserver(group, selector: #selector(interrupted),
             name: UIApplication.willResignActiveNotification, object: nil)
+        return controls
     }
 
     private var available: Bool {

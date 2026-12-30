@@ -68,6 +68,7 @@ print("PASS: \(success) four-finger taps, \(rejected) rejected partial, slow, ex
     let settings = UserDefaults(suiteName: suite)!
     defer { settings.removePersistentDomain(forName: suite) }
     let windows = PlayOverlayModel(name: "Test", app: nil, defaults: settings)
+    precondition(windows.controllerLayout == .classic)
     precondition(windows.windows && windows.loading && !windows.menuAvailable)
     precondition(windows.controllerConnected && !windows.controllerShown)
     windows.reveal()
@@ -107,7 +108,26 @@ print("PASS: \(success) four-finger taps, \(rejected) rejected partial, slow, ex
     again.showPanel = true
     again.firstFrame()
     precondition(again.showPanel && !again.controllerShown)
+    again.changeControllerPreference()
+    again.showPanel = true
+    again.chooseController(.floating)
+    precondition(again.controllerShown && again.controllerLayout == .floating && !again.showPanel)
+    again.changeControllerPreference()
+    let next = PlayOverlayModel(name: "Next", app: mac.app, defaults: settings)
+    precondition(next.controllerLayout == .floating && !next.controllerWanted)
+    next.loading = false
+    next.changeControllerPreference()
+    precondition(next.controllerShown && next.controllerLayout == .floating)
+    next.physicalPad = true
+    precondition(!next.controllerShown && !next.controllerConnected)
+    next.physicalPad = false
+    precondition(next.controllerShown && next.controllerLayout == .floating)
+    next.showPanel = true
+    precondition(!next.controllerShown)
+    next.chooseController(.classic)
+    precondition(next.controllerShown && next.controllerLayout == .classic)
     let early = PlayOverlayModel(name: "Fast", app: nil, defaults: settings)
+    precondition(early.controllerLayout == .classic)
     early.firstFrame()
     early.windowsStarted()
     precondition(early.menuAvailable && !early.loading && !early.canReveal)
