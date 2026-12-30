@@ -147,9 +147,13 @@ CFDictionaryRef CGSessionCopyCurrentDictionary(void) {
     return CFDictionaryCreate(NULL, NULL, NULL, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
 }
 
-// ponytail: event-source state is not tracked; Unity reads keys and mouse from NSEvents, these only resync modifiers.
+// The guest has one pointer, shared by touches and trackpad clicks in ShackHostView.
 bool CGEventSourceKeyState(int32_t stateID, uint16_t key) { return false; }
-bool CGEventSourceButtonState(int32_t stateID, uint32_t button) { return false; }
+bool CGEventSourceButtonState(int32_t stateID, uint32_t button) {
+    if (button >= 32) return false;
+    NSUInteger buttons = ((NSUInteger (*)(id, SEL))objc_msgSend)((id)NSClassFromString(@"NSEvent"), NSSelectorFromString(@"pressedMouseButtons"));
+    return (buttons & (1u << button)) != 0;
+}
 uint64_t CGEventSourceFlagsState(int32_t stateID) { return 0; }
 void *CGEventCreateMouseEvent(void *source, uint32_t type, CGPoint p, uint32_t button) { return NULL; }   // no synthetic events
 // ponytail: 0 until relative mouse (pointer lock) matters; NSEvent deltaX/deltaY carry the real motion.
@@ -162,10 +166,27 @@ CGDirectDisplayID CGOpenGLDisplayMaskToDisplayID(uint32_t mask) { return CGMainD
 // GLFW's Cocoa backend (raylib). Its init fails on a NULL event source; it only sets the suppression interval and
 // releases it, so any CF object will do.
 CFTypeRef CGEventSourceCreate(int32_t stateID) { return CFDataCreate(NULL, NULL, 0); }
-// The "current state" event a game creates to read the pointer (Unity's mouse position). ponytail: (0,0); input
-// arrives as NSEvents, so only a game that polls this for its cursor would want the last touch here.
-CFTypeRef CGEventCreate(CFTypeRef source) { return CFDataCreate(NULL, NULL, 0); }
-CGPoint CGEventGetLocation(CFTypeRef event) { return CGPointZero; }
+// Unity 5 (Stories Untold) polls a fresh CGEvent for the cursor even when clicks
+// arrive as NSEvents. Snapshot the position in top-left display points at creation.
+CFTypeRef CGEventCreate(CFTypeRef source) {
+    Class events = NSClassFromString(@"NSEvent");
+    CGPoint p = CGPointZero;
+    if (events) {
+        p = ((CGPoint (*)(id, SEL))objc_msgSend)((id)events, NSSelectorFromString(@"mouseLocation"));
+        if (p.x || p.y) {
+            static dispatch_once_t once;
+            dispatch_once(&once, ^{ NSLog(@"[ShackCG] polling the AppKit pointer position"); });
+        }
+        p.y = CGDisplayBounds(CGMainDisplayID()).size.height - p.y;
+    }
+    return CFDataCreate(NULL, (const UInt8 *)&p, sizeof p);
+}
+CGPoint CGEventGetLocation(CFTypeRef event) {
+    CGPoint p = CGPointZero;
+    if (event && CFGetTypeID(event) == CFDataGetTypeID() && CFDataGetLength(event) == sizeof p)
+        CFDataGetBytes(event, CFRangeMake(0, sizeof p), (UInt8 *)&p);
+    return p;
+}
 CGPoint CGEventGetUnflippedLocation(CFTypeRef event) {   // the same point, measured from the bottom left (Resident Evil Village)
     CGPoint p = CGEventGetLocation(event);
     return CGPointMake(p.x, CGDisplayBounds(1).size.height - p.y);

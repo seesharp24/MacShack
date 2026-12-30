@@ -19,6 +19,36 @@ Godot 4.5.1 loads CoreCLR from a separate arm64 runtime directory. Play build 6 
 directory and requesting a 1 GB JIT pool even for previously prepared games. Play build 7 fixed a .NET
 crash when releasing temporary keychain items and added fallbacks for denied page size and swap queries.
 
+### Stories Untold (Steam)
+
+**Launch, audio and menu interaction confirmed on iPad on 2026-12-30** with MacShack 3
+and Play 30. Use `-force-glcore` in Steam launch options. The Intel x86_64 build (Unity
+5.6.3p2) ships only OpenGL Core shaders and needs the [Intel runtime](steam-arm64.md#enable-intel-mac-games-in-play).
+
+The game exited with code 1 under Play 26's default Metal setting. With OpenGL Core,
+Unity created the framebuffer and then exited with code 72. Unity's `Player.log`
+identified the missing `FSCreateFileUnicode` call.
+
+Play 27 implements file creation without optional catalog attributes in the Carbon shim.
+An Intel test program verified that the same reference can identify the parent on input and
+the file on output, and that a second create leaves existing data intact.
+
+Play 27 passed that call on iPad and reached Unity's `GetDeviceName`, which stopped on
+`CSCopyMachineName` with exit 72. Play 28 provides the stable guest name `MacShack`.
+An Intel test program read, converted and released it in both JIT and interpreter modes.
+
+On 2026-12-30 Play 28 showed the intro. Unity began loading episode selection and FMOD
+started audio. The guest stopped with exit 134 (stack guard) just after looking up the
+Oculus spatializer plug-in. Its executable path was 301 bytes. Play 29 uses a shorter path
+for translated Unity games with FMOD and long plug-in paths. Play verifies that the link
+in its temporary directory resolves to the original app and checks each plug-in target.
+On iPad the spatializer loaded from a 196-byte path, audio played and the menu appeared.
+
+The menu continued rendering at 59–60 fps but neither touch nor trackpad highlighted an
+item. Unity 5 polls `CGEventCreate` and `CGEventGetLocation` for the pointer. Play 29
+returned the origin for every event. Play 30 captures the AppKit pointer in top-left
+display coordinates at event creation. This restored menu interaction.
+
 ### Brotato (Steam)
 
 **A full run was completed on iPad on 2026-12-29** through Steam with MacShack build 3

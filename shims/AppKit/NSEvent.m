@@ -1,6 +1,9 @@
 #import "ShackAppKit.h"
-static NSPoint gMouse;
-static NSUInteger gButtons; static NSEventModifierFlags gModifiers; static NSInteger gEventCounter;   // main thread writes
+// UIKit delivers pointer input on the main thread. A guest can poll it on the game
+// thread, so keep both coordinates of a position together across a move.
+static _Atomic(NSPoint) gMouse;
+static _Atomic NSUInteger gButtons;
+static NSEventModifierFlags gModifiers; static NSInteger gEventCounter;   // main thread writes
 static NSMutableArray<NSArray *> *gLocalMonitors;   // @[@(mask), handler]; main thread only
 
 @implementation NSEvent

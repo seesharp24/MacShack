@@ -104,7 +104,7 @@ double ShackSteamUIRenderScale(void) {
     if (steamPlay) { ShackSteamPlaySetup(steamRoot, group); ShackSteamWebInstall(); }   // and Properties > Compatibility (D3DMetal too, when set up)
     else ShackSteamPlayRemove(steamRoot, group);
     ShackSteamPrepareHelperFiles(steamPlay);   // private images a newer MacShack added (steamclient_h, steamclient_g), steamclient as Steam Play wants it
-    ShackHooksInstall(bundle, exePath, code);
+    ShackHooksInstall(bundle, exePath, code, nil);
     ShackSteamClientInstall(bundle, code);   // Steam Helper (Chromium) in-process when steam_osx starts it
     [NSClassFromString(@"NSScreen") valueForKey:@"mainScreen"];   // prime the shim's screen metrics on the main thread
     ShackAppKitSetRenderScale(ShackSteamUIRenderScale());

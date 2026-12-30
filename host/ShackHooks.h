@@ -4,7 +4,8 @@
 // guestCodePath is the signed copy of the guest's Mach-Os (normally Library/Guests/<Name>/<generation>; Frameworks/Guests
 // is the legacy embed path for developers), same layout as the bundle:
 // a dlopen of a Mach-O inside the guest bundle loads that copy instead (the Documents one is the unsigned Mac file).
-void ShackHooksInstall(NSString *guestBundlePath, NSString *guestExecPath, NSString *guestCodePath);
+// An optional short path changes the guest's spelling of its bundle. Host checks still use the original root.
+void ShackHooksInstall(NSString *guestBundlePath, NSString *guestExecPath, NSString *guestCodePath, NSString *_Nullable shortRoot);
 // Guest images prepared under another name: code-relative path -> the bundle-relative original whose name
 // _dyld_get_image_name and dladdr report for it (Steam Helper's private tier0, vstdlib and SDL3).
 void ShackHooksSetImageAliases(NSDictionary<NSString *, NSString *> *aliases);

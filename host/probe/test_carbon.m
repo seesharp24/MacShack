@@ -1,5 +1,5 @@
 // iOS simulator check of the Carbon shim (shims/Carbon/ShackLegacy.m; macOS's own Carbon headers clash with it):
-// FSFindFolder (the system's Frameworks, the simulator app's home), FSGetCatalogInfo on a scratch folder, the LongDateTime converters against macOS's own answers,
+// FSFindFolder, FSCreateFileUnicode and FSGetCatalogInfo on a scratch folder, LongDateTime against macOS's own answers,
 // Multiprocessing Services semaphores and critical regions (waits, timeouts, recursion, another thread):
 //   xcrun --sdk iphonesimulator clang -arch arm64 -mios-simulator-version-min=17.0 -fobjc-arc shims/Carbon/ShackLegacy.m \
 //     shims/Carbon/ShackCarbon.m host/probe/test_carbon.m -framework Foundation -framework QuartzCore -o /tmp/t && xcrun simctl spawn booted /tmp/t
@@ -7,7 +7,11 @@
 #import <Foundation/Foundation.h>
 #import <stddef.h>
 #import <sys/stat.h>
+CFStringRef CSCopyMachineName(void);
 int16_t FSFindFolder(int16_t vol, UInt32 type, Boolean create, void *ref);
+int32_t FSPathMakeRef(const UInt8 *path, void *ref, Boolean *isDirectory);
+int16_t FSCreateFileUnicode(const void *parent, unsigned long length, const UniChar *name, UInt32 whichInfo,
+                            const void *info, void *newRef, void *newSpec);
 int32_t FSGetCatalogInfo(const void *ref, UInt32 whichInfo, void *info, void *name, void *spec, void *parentRef);
 NSString *ShackFSRefPath(const void *ref);
 void ShackFSRefMake(NSString *path, void *out);
@@ -66,8 +70,50 @@ static int checkMP(void) {
     return 0;
 }
 
+static int checkMachineName(void) {
+    for (int i = 0; i < 2; i++) {
+        CFStringRef name = CSCopyMachineName();
+        char utf8[32];
+        Boolean ok = name && CFStringGetCString(name, utf8, sizeof utf8, kCFStringEncodingUTF8) && !strcmp(utf8, "MacShack");
+        if (name) CFRelease(name);
+        if (!ok) return fprintf(stderr, "FAIL: machine name\n"), 1;
+    }
+    return 0;
+}
+
+static int checkCreate(NSString *tmp) {
+    // Unity 5 passes a counted name with no terminator and reuses the parent FSRef for the file.
+    uint8_t ref[80], parent[80], invalid[80] = {0};
+    Boolean dir = false;
+    if (FSPathMakeRef((const UInt8 *)tmp.fileSystemRepresentation, parent, &dir) || !dir) return 1;
+    memcpy(ref, parent, sizeof ref);
+    const UniChar name[] = {'a', 0x03a3, 0xd83c, 0xdf10};
+    NSString *path = [ShackFSRefPath(parent) stringByAppendingPathComponent:@"aΣ🌐"];
+    int16_t e = FSCreateFileUnicode(ref, 4, name, 0, NULL, ref, NULL);
+    struct stat st;
+    if (e || ![ShackFSRefPath(ref) isEqual:path] || stat(path.fileSystemRepresentation, &st) ||
+        !S_ISREG(st.st_mode) || st.st_size) return fprintf(stderr, "FAIL: Unicode create %d\n", e), 1;
+    NSData *data = [@"kept" dataUsingEncoding:NSUTF8StringEncoding];
+    if (![data writeToFile:path atomically:NO] ||
+        FSCreateFileUnicode(parent, 4, name, 0, NULL, parent, NULL) != -48 ||
+        ![[NSData dataWithContentsOfFile:path] isEqual:data] || ![ShackFSRefPath(parent) isEqual:path.stringByDeletingLastPathComponent])
+        return fprintf(stderr, "FAIL: duplicate overwrote file or reference\n"), 1;
+    const UniChar slash[] = {'a', '/', 'b'}, colon[] = {'a', ':', 'b'}, nul[] = {'a', 0, 'b'};
+    if (FSCreateFileUnicode(parent, 3, slash, 0, NULL, NULL, NULL) ||
+        ![NSFileManager.defaultManager fileExistsAtPath:[tmp stringByAppendingPathComponent:@"a:b"]] ||
+        FSCreateFileUnicode(parent, 3, colon, 0, NULL, NULL, NULL) != -37 ||
+        FSCreateFileUnicode(parent, 3, nul, 0, NULL, NULL, NULL) != -37 ||
+        FSCreateFileUnicode(parent, 0, name, 0, NULL, NULL, NULL) != -1411 ||
+        FSCreateFileUnicode(parent, 256, name, 0, NULL, NULL, NULL) != -1410 ||
+        FSCreateFileUnicode(invalid, 4, name, 0, NULL, NULL, NULL) != -1401 ||
+        FSCreateFileUnicode(ref, 4, name, 0, NULL, NULL, NULL) != -1407)
+        return fprintf(stderr, "FAIL: HFS name or invalid parent\n"), 1;
+    return 0;
+}
+
 int main(void) {
     @autoreleasepool {
+        if (checkMachineName()) return 1;
         NSString *home = NSHomeDirectory();
         uint8_t ref[80] = {0};
         // Batman (Feral) looks up free and ptrace in System.framework: kOnAppropriateDisk, kFrameworksFolderType, create;
@@ -120,7 +166,9 @@ int main(void) {
         }
         ShackFSRefMake([tmp stringByAppendingPathComponent:@"gone"], ref);
         if ((e = FSGetCatalogInfo(ref, 0x2, &ci, NULL, NULL, NULL)) != -43) { fprintf(stderr, "FAIL: missing -> %d\n", e); return 1; }
+        int createResult = checkCreate(tmp);
         [fm removeItemAtPath:tmp error:nil];
+        if (createResult) return createResult;
         // LongDateTime: local seconds since 1904, whole seconds down; the values are macOS's own (CoreServices, New York
         // and Tokyo, 2026-10-14). Batman's file timestamps go through these (UE3's ini versions: all 2001-01-01 when 0).
         CFTimeZoneRef ny = CFTimeZoneCreateWithName(NULL, CFSTR("America/New_York"), true);

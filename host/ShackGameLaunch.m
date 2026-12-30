@@ -4,6 +4,7 @@
 #import "ShackHooks.h"
 #import "ShackMask.h"
 #import "ShackMetal.h"
+#import "ShackPluginPaths.h"
 #import "ShackSwap.h"
 #import <dlfcn.h>
 #import <locale.h>
@@ -351,7 +352,13 @@ NSDictionary *ShackGamePrepareProcess(NSDictionary *launch, int defaultJITMB, NS
     }
     if (ShackDrawsWithOpenGL(appPath)) setenv("SHACK_OPENGL", "1", 0);
     ShackHomePrefsSync();   // the game's settings as the other app last left them
-    ShackHooksInstall(appPath, exePath, codeRoot);
+    NSString *shortRoot = translate ? ShackShortPluginRoot(appPath, NSTemporaryDirectory()) : nil;
+    if (shortRoot) {
+        NSLog(@"[MacShack] compact Unity plug-in paths: app root %zu -> %zu bytes",
+              strlen(appPath.fileSystemRepresentation), strlen(shortRoot.fileSystemRepresentation));
+        exePath = [shortRoot stringByAppendingFormat:@"/Contents/MacOS/%@", binName];
+    }
+    ShackHooksInstall(appPath, exePath, codeRoot, shortRoot);
     ShackMetalSetFrameCap([launch[@"fpsCap"] intValue]);
     // File-backed memory tier (ShackSwap.c), opt-in per game (Local Games' Memory swap): Stray ran 27 fps with it and 54
     // without (2026-09-27), so only games that run out of memory want it. Created with no file protection (as Madeira

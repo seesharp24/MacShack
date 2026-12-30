@@ -1,5 +1,6 @@
 #import "ShackCFXML.h"
 #import "ShackHooks.h"
+#import "ShackPluginPaths.h"
 #import "vendor/fishhook.h"
 #import "ShackSwap.h"
 #import "ShackTrapJIT.h"
@@ -19,6 +20,7 @@
 #import <GameController/GameController.h>
 
 static NSBundle *gGuestBundle;
+static NSString *gGuestAlias;
 static char gGuestExec[PATH_MAX];
 static CFBundleRef gGuestCFBundle;
 // A second guest beside the first: a game the Steam client starts runs in-process with Steam (ShackSteamClient.m). Its
@@ -568,6 +570,14 @@ static CFURLRef shack_CFBundleCopyExecutableURL(CFBundleRef bundle) {
         stat(executable, &st) || !S_ISREG(st.st_mode)) return NULL;
     // Keep the data path here; shack_dlopen redirects it to the signed private copy.
     fprintf(stderr, "[MacShack] desktop bundle executable: %s\n", executable + guestLength + 1);
+    if (guestRoot == gGuestRoot && gGuestAlias) {
+        NSString *shortPath = ShackPluginAlias(gGuestAlias, guestRoot, executable);
+        if (shortPath) {
+            fprintf(stderr, "[MacShack] compact plug-in executable: %zu -> %zu bytes\n",
+                    strlen(executable), strlen(shortPath.fileSystemRepresentation));
+            return (__bridge_retained CFURLRef)[NSURL fileURLWithPath:shortPath isDirectory:NO];
+        }
+    }
     return CFURLCreateFromFileSystemRepresentation(kCFAllocatorDefault, (const UInt8 *)executable, strlen(executable), false);
 }
 
@@ -887,14 +897,15 @@ static void *guestOriginal(const char *name) {
     return dlsym(RTLD_DEFAULT, name);
 }
 
-void ShackHooksInstall(NSString *bundlePath, NSString *execPath, NSString *codePath) {
+void ShackHooksInstall(NSString *bundlePath, NSString *execPath, NSString *codePath, NSString *shortRoot) {
     // Once only: a second swap would undo the first, and fishhook would save our own
     // shack_proc_pidpath as the original (infinite recursion for foreign pids).
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         ShackMetalFixups();
-        gGuestBundle = [NSBundle bundleWithPath:bundlePath];
-        gGuestCFBundle = CFBundleCreate(NULL, (__bridge CFURLRef)[NSURL fileURLWithPath:bundlePath]);
+        gGuestAlias = [shortRoot copy];
+        gGuestBundle = [NSBundle bundleWithPath:gGuestAlias ?: bundlePath];
+        gGuestCFBundle = CFBundleCreate(NULL, (__bridge CFURLRef)[NSURL fileURLWithPath:gGuestAlias ?: bundlePath]);
         strlcpy(gGuestExec, execPath.fileSystemRepresentation, sizeof gGuestExec);
         realpath(bundlePath.fileSystemRepresentation, gGuestRoot);
         strlcpy(gHome, NSHomeDirectory().fileSystemRepresentation, sizeof gHome);   // /var/mobile/...; realpath: /private/var/...

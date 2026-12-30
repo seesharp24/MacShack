@@ -4,6 +4,9 @@
 #import <Foundation/Foundation.h>
 #import <objc/message.h>
 #import <QuartzCore/QuartzCore.h>
+#import <errno.h>
+#import <fcntl.h>
+#import <unistd.h>
 
 typedef struct __TISInputSource *TISInputSourceRef;
 typedef struct UCKeyboardLayout UCKeyboardLayout;
@@ -97,6 +100,12 @@ OSStatus LSRegisterURL(CFURLRef url, Boolean update) { return noErr; }
 OSStatus LSSetDefaultHandlerForURLScheme(CFStringRef scheme, CFStringRef bundleID) { return noErr; }
 UInt32 KBGetLayoutType(SInt16 keyboardType) { return 'ANSI'; }   // kKeyboardANSI, matching LMGetKbdType
 
+// Unity 5 (Stories Untold) reads and releases the computer name on the game thread.
+// Give the guest a stable name without disclosing the device owner's name.
+CFStringRef CSCopyMachineName(void) {
+    return CFStringCreateCopy(kCFAllocatorDefault, CFSTR("MacShack"));
+}
+
 // Gestalt (CoreServices): Unity 2021.3's UnityPlayer asks it for the OS version. Same numbers as NSProcessInfo.
 OSErr Gestalt(OSType selector, SInt32 *response) {
     NSOperatingSystemVersion v = NSProcessInfo.processInfo.operatingSystemVersion;
@@ -179,6 +188,43 @@ NSString *ShackFSRefPath(const void *r) {
     if (!ref || memcmp(ref->hidden, "SHFS", 4)) return nil;
     uint32_t index; memcpy(&index, ref->hidden + 4, 4);
     @synchronized([NSFileManager class]) { return index < gFSPaths.count ? gFSPaths[index] : nil; }
+}
+// Unity 5's LocalFileSystemOSX (Stories Untold) passes the same FSRef for the parent and the result.
+// The name is one counted HFS component. A slash in it means a literal colon in the POSIX name.
+int16_t FSCreateFileUnicode(const ShackFSRef *parentRef, UniCharCount length, const UniChar *name,
+                            UInt32 whichInfo, const void *catalogInfo, ShackFSRef *newRef, void *newSpec) {
+    NSString *parent = ShackFSRefPath(parentRef);
+    if (!parent.length) return -1401;   // errFSBadFSRef
+    if (!name || !length) return -1411;
+    if (length > 255) return -1410;
+    if (whichInfo) return catalogInfo ? -4 : -1406;   // optional catalog attributes are unsupported
+    UniChar component[255];
+    for (UniCharCount i = 0; i < length; i++) {
+        if (!name[i] || name[i] == ':') return -37;   // bdNamErr
+        component[i] = name[i] == '/' ? ':' : name[i];
+    }
+    NSString *leaf = [NSString stringWithCharacters:component length:length];
+    if ([leaf isEqual:@"."] || [leaf isEqual:@".."]) return -48;
+    NSString *path = [parent stringByAppendingPathComponent:leaf];
+    char file[PATH_MAX];
+    if (![path getFileSystemRepresentation:file maxLength:sizeof file]) return -37;
+    int fd = open(file, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0666);
+    if (fd < 0) {
+        switch (errno) {
+            case EEXIST: return -48;   // dupFNErr
+            case ENOTDIR: return -1407;
+            case ENOENT: return -120;
+            case EACCES: case EPERM: return -54;
+            case EROFS: return -46;
+            case ENOSPC: case EDQUOT: return -34;
+            case ENAMETOOLONG: return -1410;
+            case EMFILE: case ENFILE: return -42;
+            default: return -36;   // ioErr
+        }
+    }
+    close(fd);
+    if (newRef) ShackFSRefMake(path, newRef);
+    return 0;   // 64-bit File Manager ignores newSpec
 }
 // "No default application": the callers open the URL themselves or skip it.
 CFURLRef LSCopyDefaultApplicationURLForURL(CFURLRef url, uint32_t roles, CFErrorRef *error) { if (error) *error = NULL; return NULL; }

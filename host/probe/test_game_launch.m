@@ -5,6 +5,7 @@
 // expect `game launch ok` (the rest of the file needs the iOS host; nothing here calls it).
 #import "ShackGameLaunch.h"
 #import "ShackLoader.h"
+#import "ShackPluginPaths.h"
 
 static void check(BOOL ok, const char *what) {
     if (!ok) { fprintf(stderr, "FAIL: %s\n", what); exit(1); }
@@ -61,6 +62,35 @@ static void checkJIT(NSString *dir) {
     check(ShackGameDefaultJITMB(launch) == 512, "translation keeps its own default");
 }
 
+static void checkPluginPaths(NSString *dir) {
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSString *prefix = [@"Steam library " stringByPaddingToLength:150 withString:@"long path " startingAtIndex:0];
+    NSString *app = [[dir stringByAppendingPathComponent:prefix] stringByAppendingPathComponent:@"Test.app"];
+    NSString *tmp = [dir stringByAppendingPathComponent:@"tmp"];
+    NSString *plugins = [app stringByAppendingPathComponent:@"Contents/Plugins"];
+    NSString *plugin = [plugins stringByAppendingPathComponent:@"Spatial.bundle/Contents/MacOS/Spatial"];
+    for (NSString *d in @[tmp, plugin.stringByDeletingLastPathComponent, [app stringByAppendingPathComponent:@"Contents/Resources/Data"]])
+        check([fm createDirectoryAtPath:d withIntermediateDirectories:YES attributes:nil error:NULL], "plug-in fixtures");
+    check([[NSData data] writeToFile:plugin atomically:NO], "plug-in executable");
+    check(!ShackShortPluginRoot(app, tmp), "leave Unity without FMOD alone");
+    check([fm createDirectoryAtPath:[plugins stringByAppendingPathComponent:@"fmod.bundle"] withIntermediateDirectories:YES
+                           attributes:nil error:NULL], "FMOD fixture");
+    NSString *alias = ShackShortPluginRoot(app, tmp);
+    check(alias && [alias isEqual:ShackShortPluginRoot(app, tmp)], "reuse the verified app link");
+    char root[PATH_MAX], exe[PATH_MAX], resolved[PATH_MAX];
+    check(realpath(app.fileSystemRepresentation, root) && realpath(plugin.fileSystemRepresentation, exe), "canonical fixture");
+    NSString *shortPath = ShackPluginAlias(alias, root, exe);
+    NSURL *url = [NSURL fileURLWithPath:shortPath isDirectory:NO];
+    UInt8 bytes[256];
+    check(strlen(exe) >= sizeof bytes && CFURLGetFileSystemRepresentation((__bridge CFURLRef)url, true, bytes, sizeof bytes) &&
+          realpath((const char *)bytes, resolved) && !strcmp(resolved, exe), "short plug-in URL names the same file");
+    check(!ShackPluginAlias(alias, root, tmp.fileSystemRepresentation), "unrelated executable");
+    check(!unlink(alias.fileSystemRepresentation) && !symlink(tmp.fileSystemRepresentation, alias.fileSystemRepresentation),
+          "conflicting link fixture");
+    check(!ShackShortPluginRoot(app, tmp) && !ShackPluginAlias(alias, root, exe), "reject stale or conflicting link");
+    check([alias.stringByResolvingSymlinksInPath isEqual:tmp.stringByResolvingSymlinksInPath], "preserve conflicting link");
+}
+
 int main(void) {
     @autoreleasepool {
         NSFileManager *fm = NSFileManager.defaultManager;
@@ -68,6 +98,7 @@ int main(void) {
         [fm createDirectoryAtPath:[dir stringByAppendingPathComponent:@"Unity.app/Contents/Resources/Data"] withIntermediateDirectories:YES attributes:nil error:NULL];
         [fm createDirectoryAtPath:[dir stringByAppendingPathComponent:@"Plain.app/Contents/MacOS"] withIntermediateDirectories:YES attributes:nil error:NULL];
         checkJIT(dir);
+        checkPluginPaths(dir);
         BOOL watch = YES; int jit = 0, trace = 0;
         // The arguments line of the game's log: an Epic Mac game's exchange code masked (Heroic's launch through legendary).
         // The account's id and display name are masked too, a name with spaces whole (an argument with spaces is
