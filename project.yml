@@ -311,7 +311,7 @@ targets:
       path: play/Info.plist
       properties:
         CFBundleDisplayName: MacShack Play
-        CFBundleVersion: "32"
+        CFBundleVersion: "33"
         CADisableMinimumFrameDurationOnPhone: true   # 120 Hz, as Madeira's cube runs
         UIBackgroundModes: [audio]   # keeps running behind Big Picture (its game audio), so Steam's Stop reaches it
         UILaunchScreen: {}
@@ -390,6 +390,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(MACSHACK_BUNDLE_ID).play
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         HEADER_SEARCH_PATHS: "$(inherited) $(SRCROOT)/host"
         SWIFT_OBJC_BRIDGING_HEADER: play/MacShackPlay-Bridging-Header.h
         SWIFT_VERSION: "5.0"   # TouchControls.swift, as in MacShack
