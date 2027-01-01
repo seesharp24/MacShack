@@ -288,7 +288,7 @@ index d8888fb6..b6678f88 100644
  }
  
 diff --git a/src/apidb.c b/src/apidb.c
-index 445e3ed0..6639d87f 100644
+index 445e3ed0..2c8494d7 100644
 --- a/src/apidb.c
 +++ b/src/apidb.c
 @@ -305,6 +305,95 @@ static int ad_add_entry(AdParse *p, int line, OcerzApiKind kind, const char *nam
@@ -387,7 +387,7 @@ index 445e3ed0..6639d87f 100644
  static int ad_record(AdParse *p, int line, char **f, int nf)
  {
      const char *kind = f[0];
-@@ -360,6 +449,21 @@ static int ad_record(AdParse *p, int line, char **f, int nf)
+@@ -360,6 +449,44 @@ static int ad_record(AdParse *p, int line, char **f, int nf)
          if (nf != 3)
              return ad_refuse(p, line, "a stub record has %d fields, want 3: stub <export> <reason>",
                               nf);
@@ -398,6 +398,29 @@ index 445e3ed0..6639d87f 100644
 +                return 0;
 +            e->handler = "sigignore";
 +            return 1;
++        }
++        /* MacShack: the published CoreVideo table was parsed as C. Restore only
++           its missing Objective-C declarations using the sdkgen signatures. */
++        if (!strcmp(f[2], "no-declaration") && p->lib->pub.install_name &&
++            !strcmp(p->lib->pub.install_name, "/System/Library/Frameworks/CoreVideo.framework/Versions/A/CoreVideo")) {
++            static const struct { const char *name; char *sig; } metal[] = {
++                { "_CVMetalBufferCacheCreate", "i(pppp)" },
++                { "_CVMetalBufferGetBuffer", "p(p)" },
++                { "_CVMetalTextureCacheCreate", "i(ppppp)" },
++                { "_CVMetalTextureCacheCreateTextureFromImage", "i(ppppLLLLp)" },
++                { "_CVMetalTextureCacheFlush", "v(pL)" },
++                { "_CVMetalTextureCacheGetTypeID", "L()" },
++                { "_CVMetalTextureGetCleanTexCoords", "v(ppppp)" },
++                { "_CVMetalTextureGetTexture", "p(p)" },
++                { "_CVMetalTextureGetTypeID", "L()" },
++                { "_CVMetalTextureIsFlipped", "B(p)" },
++            };
++            for (size_t i = 0; i < sizeof metal / sizeof metal[0]; ++i) {
++                if (!strcmp(f[1], metal[i].name)) {
++                    char *fn[] = { "fn", f[1], f[1] + 1, metal[i].sig };
++                    return ad_record(p, line, fn, 4);
++                }
++            }
 +        }
 +        if (!strcmp(f[2], "complex") && p->lib->pub.install_name) {
 +            char *sig = ad_complex_sig(p->lib->pub.install_name, f[1]);
@@ -4871,6 +4894,18 @@ index 79879f0c..e214d9db 100644
  CXType clang_getArrayElementType(CXType type);
  long long clang_getArraySize(CXType type);
  CXType clang_Type_getNamedType(CXType type);
+diff --git a/tools/sdkgen/libraries b/tools/sdkgen/libraries
+index 26d8c642..7f0065f2 100644
+--- a/tools/sdkgen/libraries
++++ b/tools/sdkgen/libraries
+@@ -87,6 +87,7 @@ library CoreMedia /System/Library/Frameworks/CoreMedia.framework/Versions/A/Core
+ pass CoreMedia.h
+ 
+ library CoreVideo /System/Library/Frameworks/CoreVideo.framework/Versions/A/CoreVideo System/Library/Frameworks/CoreVideo.framework/CoreVideo.tbd
++language objective-c
+ pass CoreVideo.h
+ 
+ library VideoToolbox /System/Library/Frameworks/VideoToolbox.framework/Versions/A/VideoToolbox System/Library/Frameworks/VideoToolbox.framework/VideoToolbox.tbd
 diff --git a/tools/sdkgen/overrides b/tools/sdkgen/overrides
 index e7e125ea..87a36607 100644
 --- a/tools/sdkgen/overrides

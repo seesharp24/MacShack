@@ -21,15 +21,17 @@ crash when releasing temporary keychain items and added fallbacks for denied pag
 
 ### I Have No Mouth, and I Must Scream (Steam)
 
-The Intel build uses Unity 2022.3.54f1 and IL2CPP and needs the [Intel runtime](steam-arm64.md#enable-intel-mac-games-in-play).
+**Working on iPad as of 2027-01-01** with MacShack 3 and Play 35. The Intel build uses
+Unity 2022.3.54f1 and IL2CPP and needs the [Intel runtime](steam-arm64.md#enable-intel-mac-games-in-play).
 
 Play 33 aborted during startup on iPad.
 `GameAssembly.dylib` allocated a string buffer through Unity's exported `operator new`, then
 guest libc++ released it through the system allocator while growing the string.
 
-Play 34 resolved these imported operators through guest libc++abi. On 2027-01-01 the game reached the
+Play 34 resolved these imported operators through guest libc++abi. The game reached the
 logo and loading screen, then exited with code 72 at `CVMetalTextureCacheCreate` as Unity
-started playing video.
+started playing video. Play 35 added the missing [CoreVideo Metal calls](../prep/aarchx/README.md#corevideo-and-metal).
+The existing Intel runtime works without a new download.
 
 ### Stories Untold (Steam)
 

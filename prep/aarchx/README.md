@@ -136,6 +136,36 @@ per run against native arm64 in JIT and interpreter modes. The inputs include si
 infinity and NaN. When the SDK changes, check the compatibility table against the newly
 generated declarations before extending it.
 
+### CoreVideo and Metal
+
+CoreVideo exposes the Metal texture and buffer declarations only in Objective-C.
+The SDK generator now reads the framework in that language. For the published 27.0
+tables, the reader supplies the ten missing signatures only for the corresponding
+CoreVideo `no-declaration` stubs. Existing function records and overrides keep
+their original meaning. An installed Intel runtime can use this fix without a new download.
+
+Run the following from MacShack on a Mac with Metal and macOS 15 or later.
+The probe creates a two-plane video frame, wraps both planes as Metal textures,
+checks the texture sizes and coordinates, and maps a BGRA pixel buffer to a Metal buffer.
+
+```sh
+(
+  set -eu
+  work=$(mktemp -d)
+  for arch in arm64 x86_64; do
+    clang -arch "$arch" -mmacosx-version-min=15.0 -O1 -fobjc-arc -framework CoreVideo \
+      -framework Metal -framework Foundation prep/aarchx/check_cvmetal.m -o "$work/$arch"
+  done
+  "$work/arm64" > "$work/expected"
+  export OCERZ_TCACHE=off OCERZ_JIT_POOL_MB=512 OCERZ_ARENA_GB=16
+  vendor/AArchX/ocerz -native "$work/x86_64" > "$work/jit"
+  vendor/AArchX/ocerz -native -no-jit "$work/x86_64" > "$work/interpreter"
+  cmp "$work/expected" "$work/jit"
+  cmp "$work/expected" "$work/interpreter"
+  cat "$work/expected"
+)
+```
+
 ### C++ allocator check
 
 From the MacShack repository, run the following with a built translator and its guest C++ libraries.
