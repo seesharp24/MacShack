@@ -52,6 +52,9 @@ iOS changes are marked `MacShack:` in the source:
 - a dylib without an export trie is indexed from LC_DYSYMTAB's iextdefsym and nextdefsym, which the symbol-table index
   read one field late (nextdefsym and iundefsym): with a local symbol first, Titan Souls' 2014 SDL2_image gave 1 of its
   44 exports and IMG_Load was stubbed (no textures). Meant for upstream.
+- In native mode, unresolved C++ allocation imports through libc++ and weak lookups use the guest libc++abi
+  operators before looking through unrelated libraries. This keeps a plug-in's string buffers compatible with
+  libc++ when an engine exports its own allocator. Direct engine calls and already resolved definitions stay intact.
 
 Not carried over from the old patch (no failing test on this base): the side-gap fusion check (`check_sidegap.c`
 passes without it), the low-shadow fallback (it broke cache mode on the Mac; unreachable on iOS) and the bridged-call
@@ -132,6 +135,18 @@ The probe checks that all 66 guest imports survived compilation and compares 388
 per run against native arm64 in JIT and interpreter modes. The inputs include signed zero,
 infinity and NaN. When the SDK changes, check the compatibility table against the newly
 generated declarations before extending it.
+
+### C++ allocator check
+
+From the MacShack repository, run the following with a built translator and its guest C++ libraries.
+
+```sh
+OCERZ_JIT_POOL_MB=512 python3 -I prep/aarchx/check_cxx_allocator.py vendor/AArchX
+```
+
+The test loads an engine with its own allocation functions, then opens a plug-in that allocates scalars
+and arrays and grows a heap-backed string. The engine counts calls so the check can detect a mismatched
+allocator without making an invalid free. It exercises classic and chained fixups with JIT and interpreter.
 
 ### Framework loading
 

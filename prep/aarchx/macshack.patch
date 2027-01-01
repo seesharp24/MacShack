@@ -457,7 +457,7 @@ index c356e617..c2e90964 100644
  #include <string.h>
  #include <errno.h>
 diff --git a/src/dyld.c b/src/dyld.c
-index 039958e3..fbede872 100644
+index 039958e3..b002d640 100644
 --- a/src/dyld.c
 +++ b/src/dyld.c
 @@ -569,6 +569,7 @@
@@ -506,7 +506,36 @@ index 039958e3..fbede872 100644
              have_dysym = 1;
          }
          lc += rd32(lc + 4);
-@@ -1651,6 +1658,13 @@ static uint64_t resolve_import(OcerzCache *cache, DynImage *img, const char *nam
+@@ -1431,6 +1438,28 @@ static int dimg_is_guest_system(const DynImage *d)
+     return d && (n ? strncmp(d->path, root, n) == 0 && d->path[n] == '/' : strstr(d->path, "/runtime/guest/") != NULL);
+ }
+ 
++/* MacShack: the replaceable global allocation functions also covered by
++   ShackHooks for arm64. A placement overload belongs to its defining image. */
++static int cxx_allocator_import(const char *name)
++{
++    if (strncmp(name, "__Zn", 4) && strncmp(name, "__Zd", 4))
++        return 0;
++    static const char *const operators[] = {
++        "__Znwm", "__Znam", "__ZnwmRKSt9nothrow_t", "__ZnamRKSt9nothrow_t",
++        "__ZnwmSt11align_val_t", "__ZnamSt11align_val_t",
++        "__ZnwmSt11align_val_tRKSt9nothrow_t", "__ZnamSt11align_val_tRKSt9nothrow_t",
++        "__ZdlPv", "__ZdaPv", "__ZdlPvm", "__ZdaPvm",
++        "__ZdlPvRKSt9nothrow_t", "__ZdaPvRKSt9nothrow_t",
++        "__ZdlPvSt11align_val_t", "__ZdaPvSt11align_val_t",
++        "__ZdlPvmSt11align_val_t", "__ZdaPvmSt11align_val_t",
++        "__ZdlPvSt11align_val_tRKSt9nothrow_t", "__ZdaPvSt11align_val_tRKSt9nothrow_t",
++    };
++    for (size_t i = 0; i < sizeof operators / sizeof operators[0]; i++)
++        if (!strcmp(name, operators[i]))
++            return 1;
++    return 0;
++}
++
+ static uint64_t disk_flat_resolve(const char *name)
+ {
+     int f = 0;
+@@ -1651,6 +1680,13 @@ static uint64_t resolve_import(OcerzCache *cache, DynImage *img, const char *nam
      if (libord > 0) {
          tgt = dimg_ordinal_name(img, libord);
          if (tgt) {
@@ -520,7 +549,26 @@ index 039958e3..fbede872 100644
              DynImage *dep = dimg_find_by_install_name(tgt);
              if (!dep)
                  dep = dimg_find_by_path(tgt);
-@@ -4036,7 +4050,16 @@ static void load_disk_deps(OcerzCache *cache, DynImage *loader, const RpathList
+@@ -1714,6 +1750,18 @@ static uint64_t resolve_import(OcerzCache *cache, DynImage *img, const char *nam
+             if (dimg_is_guest_system(&g_dimgs[i]))
+                 value = ocerz_image_self_resolve_ex(&g_dimgs[i], name, &found);
+     }
++    /* MacShack: libc++ re-exports new/delete from libc++abi. A plug-in's
++       import and its later weak bind must agree with guest libc++ before
++       flat lookup can select another dylib's private allocator. Otherwise
++       std::string::append can free a Unity allocation via sized delete.
++       Keep resolved definitions, including main and self overrides. */
++    if (!found && ocerz_mode == OCERZ_MODE_NATIVE &&
++        (libord == BIND_SPECIAL_DYLIB_WEAK_LOOKUP ||
++         (tgt && !strcmp(tgt, "/usr/lib/libc++.1.dylib"))) && cxx_allocator_import(name)) {
++        DynImage *abi = dimg_find_by_install_name("/usr/lib/libc++abi.dylib");
++        if (abi && !abi->is_virtual)
++            value = ocerz_image_self_resolve_ex(abi, name, &found);
++    }
+     if (!found && !virtual_dep)
+         value = disk_flat_resolve_ex(name, &found);
+     if (!found && (libord == -1 || libord == -2 || libord == -3))
+@@ -4036,7 +4084,16 @@ static void load_disk_deps(OcerzCache *cache, DynImage *loader, const RpathList
                     dlopen only if something is imported from it: the binds
                     count those as misses, Symbol not found, so one nothing
                     uses is passed over the way dyld would load it unused. */
@@ -538,7 +586,7 @@ index 039958e3..fbede872 100644
                  if (unused_host)
                      OCERZ_LOG("dynamic: %s has no API database; %s loads without it\n", name, loader->path);
                  if (!dep && !unused_host && g_ndl.active && cmd != LC_LOAD_WEAK_DYLIB && !g_ndl.missing[0]) {
-@@ -5125,7 +5148,14 @@ static uint64_t native_dlsym_inner(uint64_t handle, const char *name, uint64_t c
+@@ -5125,7 +5182,14 @@ static uint64_t native_dlsym_inner(uint64_t handle, const char *name, uint64_t c
             demand, as for an import no linked library exports. */
          if (!found && ocerz_mode == OCERZ_MODE_NATIVE && g_run_cache && g_main_dimg_valid) {
              pthread_mutex_lock(&g_load_lock);
@@ -554,7 +602,7 @@ index 039958e3..fbede872 100644
              pthread_mutex_unlock(&g_load_lock);
          }
      } else if (handle == NDL_MAIN_ONLY) {
-@@ -6071,7 +6101,11 @@ static void wine_preload_skip_pinned(DynImage *img)
+@@ -6071,7 +6135,11 @@ static void wine_preload_skip_pinned(DynImage *img)
  
  int ocerz_dyld_run(struct OcerzVM *vm, const char *path, int argc, char **argv, char **envp)
  {

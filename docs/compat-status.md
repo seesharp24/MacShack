@@ -19,6 +19,18 @@ Godot 4.5.1 loads CoreCLR from a separate arm64 runtime directory. Play build 6 
 directory and requesting a 1 GB JIT pool even for previously prepared games. Play build 7 fixed a .NET
 crash when releasing temporary keychain items and added fallbacks for denied page size and swap queries.
 
+### I Have No Mouth, and I Must Scream (Steam)
+
+The Intel build uses Unity 2022.3.54f1 and IL2CPP and needs the [Intel runtime](steam-arm64.md#enable-intel-mac-games-in-play).
+
+Play 33 aborted during startup on iPad.
+`GameAssembly.dylib` allocated a string buffer through Unity's exported `operator new`, then
+guest libc++ released it through the system allocator while growing the string.
+
+Play 34 resolved these imported operators through guest libc++abi. On 2027-01-01 the game reached the
+logo and loading screen, then exited with code 72 at `CVMetalTextureCacheCreate` as Unity
+started playing video.
+
 ### Stories Untold (Steam)
 
 **Launch, audio and menu interaction confirmed on iPad on 2026-12-30** with MacShack 3
